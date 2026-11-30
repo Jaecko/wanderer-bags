@@ -335,9 +335,17 @@ end
 ns.Matches = Matches
 
 -- The search: what does not match steps back.
+-- (an item aimed at some pieces only, an armor kit, a stone, an enchanting scroll: what does not take it steps
+-- back too, the game judging; only bag squares of yours, never a saved view of another character)
+local function Fits(item)
+	if not (item and item.bag and item.slot and U.TargetFits and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return true end
+	local ok, location = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, item.bag, item.slot)
+	if not ok then return true end
+	return U.TargetFits(location) ~= false
+end
 local function Dim(button, query)
 	local item = button.wandererItem
-	local match = not item or Matches(item, query)
+	local match = not item or (Matches(item, query) and (button.wandererLive == false or Fits(item)))
 	if button.SetMatchesSearch then button:SetMatchesSearch(match) else button:SetAlpha(match and 1 or 0.25) end
 end
 

@@ -281,7 +281,7 @@ function ns.Init()
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
 		"QUEST_ACCEPTED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_EQUIPMENT_CHANGED",
-		"BAG_NEW_ITEMS_UPDATED", "BANK_TABS_CHANGED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "EQUIPMENT_SETS_CHANGED" }) do
+		"BAG_NEW_ITEMS_UPDATED", "BANK_TABS_CHANGED", "CURRENT_SPELL_CAST_CHANGED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "EQUIPMENT_SETS_CHANGED" }) do
 		pcall(events.RegisterEvent, events, event)
 	end
 	-- (your quest log only, not every unit's)
@@ -302,6 +302,8 @@ function ns.Init()
 		BAG_UPDATE_COOLDOWN = function(inventory) inventory.Cooldowns() end,
 		ITEM_LOCK_CHANGED = function(inventory, bag, slot) inventory.Lock(bag, slot) end,
 		PLAYER_MONEY = function(inventory) inventory.Money() end,
+		-- (an item aimed at some pieces only, or no more: what does not take it steps back, or comes back)
+		CURRENT_SPELL_CAST_CHANGED = function(inventory) inventory.Search() end,
 	}
 	events:SetScript("OnEvent", function(_, event, ...)
 		if event == "AUCTION_HOUSE_SHOW" then

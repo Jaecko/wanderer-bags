@@ -1,3 +1,8 @@
+# Wanderer Bags 1.2.16
+
+### Changed
+- While you aim an item meant for some pieces only (an armor kit, a sharpening stone, an enchanting scroll), what in your bags does not take it steps back. Needs Wanderer 1.4.110.
+
 # Wanderer Bags 1.2.15
 
 ### Changed
