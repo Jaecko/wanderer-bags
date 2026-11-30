@@ -303,7 +303,8 @@ function ns.Init()
 		ITEM_LOCK_CHANGED = function(inventory, bag, slot) inventory.Lock(bag, slot) end,
 		PLAYER_MONEY = function(inventory) inventory.Money() end,
 		-- (an item aimed at some pieces only, or no more: what does not take it steps back, or comes back)
-		CURRENT_SPELL_CAST_CHANGED = function(inventory) inventory.Search() end,
+		-- (the game counts the aiming a moment after saying it: looked at again just after, as the sheet does)
+		CURRENT_SPELL_CAST_CHANGED = function(inventory) inventory.Search() C_Timer.After(0.05, inventory.Search) end,
 	}
 	events:SetScript("OnEvent", function(_, event, ...)
 		if event == "AUCTION_HOUSE_SHOW" then
