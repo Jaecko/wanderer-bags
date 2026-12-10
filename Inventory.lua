@@ -669,6 +669,13 @@ function ns.NewInventory(spec)
 		button:SetID(slot)
 		-- (a controller: its left button opens the item's choices, as Alt + click)
 		button.padAlt = function(square) if square.wandererItem then ns.ItemMenu(square, square.wandererItem) end end
+		-- (a kept item at a merchant takes no click: the press opens its choices instead, never a sale)
+		button.padOwnsPress = function(square) return square.wandererGuarded and true or false end
+		button.padClick = function(square)
+			if not square.wandererGuarded then return false end
+			if square.wandererItem then ns.ItemMenu(square, square.wandererItem) end
+			return true
+		end
 		-- An empty square still looks like a slot of a bag.
 		local ground = button:CreateTexture(nil, "BACKGROUND", nil, -6)
 		ground:SetAllPoints()
@@ -771,10 +778,15 @@ function ns.NewInventory(spec)
 				if guarded then
 					button:RegisterForClicks()
 					button:RegisterForDrag()
+					-- (a controller still reaches it, to read it and open its choices: no click is given)
+					button.padTip = true
 				else
 					button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 					button:RegisterForDrag("LeftButton")
+					button.padTip = nil
 				end
+				-- (chosen by the controller right now: its press follows)
+				if W.Skin.PadRebind then W.Skin.PadRebind(button) end
 			end
 		end
 		if SetItemButtonTexture then SetItemButtonTexture(button, info and Clean(info.iconFileID)) end

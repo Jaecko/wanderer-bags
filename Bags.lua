@@ -113,6 +113,8 @@ hidden:Hide()
 local parents = {} -- the game's frame -> its own parent
 local function Tuck(frame)
 	if type(frame) ~= "table" or not frame.SetParent then return end
+	-- (never moved in a fight, the game's bags hold protected buttons: done as it ends, as last asked)
+	if InCombatLockdown() then return U.AfterFight(frame, function() Tuck(frame) end) end
 	local mine = On() and (frame == _G.ContainerFrameCombinedBags or IsBag(frame.GetID and frame:GetID()))
 	if mine and frame:GetParent() ~= hidden then
 		parents[frame] = frame:GetParent()

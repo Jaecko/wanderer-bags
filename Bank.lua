@@ -655,7 +655,8 @@ function ns.KeepSoon(kind, items)
 end
 
 local function Opened()
-	if not (bankerOpen and On()) then return end
+	-- (once: the game's late OnShow may have opened it already)
+	if atBank or not (bankerOpen and On()) then return end
 	if BankFrame and BankFrame.IsShown and not BankFrame:IsShown() then return end
 	atBank, gameShown, lastTotal = true, false, nil
 	local character, account = CharacterKind(), AccountKind()
@@ -710,5 +711,11 @@ function ns.InitBank()
 		end
 	end)
 	-- The game shows its window again and again (tabs, layout): out of sight each time.
-	if BankFrame and BankFrame.HookScript then BankFrame:HookScript("OnShow", function() HideGameBank() end) end
+	-- (shown only after the event, Wanderer's bank not opened yet: opened now, else the player would see nothing)
+	if BankFrame and BankFrame.HookScript then
+		BankFrame:HookScript("OnShow", function()
+			if bankerOpen and not atBank then Opened() end
+			HideGameBank()
+		end)
+	end
 end
