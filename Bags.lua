@@ -172,10 +172,48 @@ function ns.GameBagsFollow(shown)
 	following = false
 end
 
+-- What the window was when the game's bags began to move (the first call of a key press or a click): the game
+-- opens and closes several bags in one call and the window follows each, so only this tells whether the key
+-- was meant to close it. Forgotten at the next frame.
+local before
+local function Before()
+	if before == nil then
+		before = bags.IsShown()
+		if C_Timer and C_Timer.After then C_Timer.After(0, function() before = nil end) else before = nil end
+	end
+	return before
+end
+
+-- The key of the bags (B), the backpack's, or a click on a bag's button: the game toggles by what is open of its
+-- bags (one bag left open, as the components' bag, and it closes it then opens them all again), but the window is
+-- all your bags: it was shown, they close; it was not, they open.
+local function Toggled()
+	local was = Before()
+	if following or not On() then return end
+	if was then
+		-- (never with a controller: the game's bags opened or closed by an addon block the game's own actions)
+		if not (U.UsingPad and U.UsingPad()) and CloseAllBags then
+			following = true
+			CloseAllBags()
+			following = false
+		end
+		bags.Close()
+	elseif not bags.IsShown() and not (ContainerFrame_AllowedToOpenBags and not ContainerFrame_AllowedToOpenBags()) then
+		bags.Open()
+	end
+end
+
+local function Moved()
+	Before()
+	FollowGame()
+end
+
 local function FollowBags()
-	for _, name in ipairs({ "ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack", "CloseBackpack",
-		"ToggleBag", "OpenBag", "CloseBag" }) do
-		if type(_G[name]) == "function" then hooksecurefunc(name, FollowGame) end
+	for _, name in ipairs({ "ToggleAllBags", "ToggleBackpack", "ToggleBag" }) do
+		if type(_G[name]) == "function" then hooksecurefunc(name, Toggled) end
+	end
+	for _, name in ipairs({ "OpenAllBags", "CloseAllBags", "OpenBackpack", "CloseBackpack", "OpenBag", "CloseBag" }) do
+		if type(_G[name]) == "function" then hooksecurefunc(name, Moved) end
 	end
 	for _, frame in pairs(GameFrames()) do
 		Tuck(frame)
