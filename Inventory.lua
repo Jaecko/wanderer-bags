@@ -599,7 +599,11 @@ function ns.NewInventory(spec)
 		lines[#lines + 1] = MarkWords(mark, value, "tip")
 		-- (an outfit's piece: said whatever its mark, it is never sold)
 		if outfit then lines[#lines + 1] = L.OUTFIT_TIP:format(table.concat(outfit, ", ")) end
-		if not lines[1] and need then lines[1] = L.QUEST_NEED_TIP:format(need.quest, need.have, need.need) end
+		if need then
+			-- (your mark and the quest's, both said)
+			local words = lines[1] and L.QUEST_ALSO_TIP or L.QUEST_NEED_TIP
+			lines[#lines + 1] = words:format(need.quest, need.have, need.need)
+		end
 		local blue = W.Skin.COLORS.blue
 		for _, line in ipairs(lines) do GameTooltip:AddLine(line, blue[1], blue[2], blue[3], true) end
 		-- (shown again only without the game's coins in it: an addon-asked showing breaks their widths)
@@ -696,6 +700,15 @@ function ns.NewInventory(spec)
 		button.wandererLock:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
 		button.wandererLock:SetTexture(LOCK_MARK)
 		button.wandererLock:Hide()
+		-- (a quest's mark beside yours, when your mark holds the corner: both stay visible)
+		button.wandererQuestShadow = button:CreateTexture(nil, "OVERLAY", nil, 1)
+		button.wandererQuestShadow:SetSize(MARK_SIZE, MARK_SIZE)
+		button.wandererQuestShadow:SetPoint("TOPRIGHT", button, "TOPRIGHT", -MARK_SIZE - 1, -2)
+		button.wandererQuestShadow:Hide()
+		button.wandererQuest = button:CreateTexture(nil, "OVERLAY", nil, 2)
+		button.wandererQuest:SetSize(MARK_SIZE, MARK_SIZE)
+		button.wandererQuest:SetPoint("TOPRIGHT", button, "TOPRIGHT", -MARK_SIZE - 2, -1)
+		button.wandererQuest:Hide()
 		button.wandererLevel = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 		button.wandererLevel:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
 		-- (binds when equipped: a few quiet letters over the level, no glow)
@@ -755,9 +768,20 @@ function ns.NewInventory(spec)
 		button.wandererItem = item
 		local mark = MarkOf(item and item.id)
 		-- Asked by one of your quests (an ordinary item: the game marks its own quest items).
-		local needed = not (mark and mark.sign) and item and item.kind ~= "quest" and ns.QuestNeed(item.id) and true or false
-		-- (one sign: kept, your section, the auction house, the bank, an outfit, then a quest)
+		local asked = item and item.kind ~= "quest" and ns.QuestNeed(item.id) and true or false
+		local needed = not (mark and mark.sign) and asked
+		-- (one sign: kept, your section, the auction house, the bank, an outfit, then a quest; with a mark of yours
+		-- the quest's sign comes beside it)
 		local sign = mark and mark.sign or needed and QUEST_MARK or nil
+		local both = asked and mark and mark.sign and true or false
+		button.wandererQuest:SetShown(both)
+		button.wandererQuestShadow:SetShown(both)
+		if both and not button.wandererQuestSet then
+			button.wandererQuestSet = true
+			SetSign(button.wandererQuest, QUEST_MARK)
+			SetSign(button.wandererQuestShadow, QUEST_MARK)
+			button.wandererQuestShadow:SetVertexColor(0, 0, 0, 0.7)
+		end
 		button.wandererLock:SetShown(sign ~= nil)
 		button.wandererShadow:SetShown(sign ~= nil)
 		if sign and button.wandererSign ~= sign then

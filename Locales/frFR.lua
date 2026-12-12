@@ -263,4 +263,5 @@ ns.LOCALES.frFR = {
 		GUILD_BUY_SHORT = "Il manque %s à l'or de la guilde.",
 		GUILD_BUY = "Acheter cet onglet",
 		GUILD_BUY_DESC = "Achète l'onglet suivant avec l'or de la guilde : le jeu vous demande de confirmer.",
+		QUEST_ALSO_TIP = "Demandé aussi par la quête « %s » (%d/%d).",
 }

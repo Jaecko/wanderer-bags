@@ -263,4 +263,5 @@ ns.LOCALES.ptBR = {
 		GUILD_BUY_SHORT = "Faltam %s ao ouro da guilda.",
 		GUILD_BUY = "Comprar esta aba",
 		GUILD_BUY_DESC = "Compra a próxima aba com o ouro da guilda: o jogo pede que você confirme.",
+		QUEST_ALSO_TIP = "Também pedido pela missão \"%s\" (%d/%d).",
 }

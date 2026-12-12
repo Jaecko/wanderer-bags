@@ -1,3 +1,8 @@
+# Wanderer Bags 1.2.19
+
+### Fixed
+- An item with your mark (for the auction house, kept, the bank...) that a quest also asks for now shows both signs, your mark and the quest's, and its tooltip says both.
+
 # Wanderer Bags 1.2.18
 
 ### Fixed

@@ -263,4 +263,5 @@ ns.LOCALES.itIT = {
 		GUILD_BUY_SHORT = "All'oro della gilda mancano %s.",
 		GUILD_BUY = "Compra questa scheda",
 		GUILD_BUY_DESC = "Compra la scheda seguente con l'oro della gilda: il gioco ti chiede di confermare.",
+		QUEST_ALSO_TIP = "Richiesto anche dalla missione «%s» (%d/%d).",
 }

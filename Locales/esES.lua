@@ -263,4 +263,5 @@ ns.LOCALES.esES = {
 		GUILD_BUY_SHORT = "Al oro de la hermandad le faltan %s.",
 		GUILD_BUY = "Comprar esta pestaña",
 		GUILD_BUY_DESC = "Compra la siguiente pestaña con el oro de la hermandad: el juego te pide confirmar.",
+		QUEST_ALSO_TIP = "También lo pide la misión «%s» (%d/%d).",
 }

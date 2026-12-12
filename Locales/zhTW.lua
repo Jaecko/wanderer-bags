@@ -263,4 +263,5 @@ ns.LOCALES.zhTW = {
 		GUILD_BUY_SHORT = "公會金幣還差 %s。",
 		GUILD_BUY = "購買此標籤頁",
 		GUILD_BUY_DESC = "用公會金幣購買下一個標籤頁：遊戲會請你確認。",
+		QUEST_ALSO_TIP = "任務「%s」也需要（%d/%d）。",
 }

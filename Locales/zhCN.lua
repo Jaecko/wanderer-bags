@@ -263,4 +263,5 @@ ns.LOCALES.zhCN = {
 		GUILD_BUY_SHORT = "公会金币还差 %s。",
 		GUILD_BUY = "购买此标签页",
 		GUILD_BUY_DESC = "用公会金币购买下一个标签页：游戏会请你确认。",
+		QUEST_ALSO_TIP = "任务“%s”也需要（%d/%d）。",
 }

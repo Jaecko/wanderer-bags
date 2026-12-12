@@ -263,4 +263,5 @@ ns.LOCALES.deDE = {
 		GUILD_BUY_SHORT = "Dem Gold der Gilde fehlen %s.",
 		GUILD_BUY = "Diesen Reiter kaufen",
 		GUILD_BUY_DESC = "Kauft den nächsten Reiter mit dem Gold der Gilde: das Spiel fragt nach deiner Bestätigung.",
+		QUEST_ALSO_TIP = "Auch für die Quest „%s“ verlangt (%d/%d).",
 }

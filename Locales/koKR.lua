@@ -263,4 +263,5 @@ ns.LOCALES.koKR = {
 		GUILD_BUY_SHORT = "길드 골드가 %s 부족합니다.",
 		GUILD_BUY = "이 탭 구입",
 		GUILD_BUY_DESC = "길드 골드로 다음 탭을 삽니다: 게임이 확인을 묻습니다.",
+		QUEST_ALSO_TIP = "퀘스트 \"%s\"에도 필요 (%d/%d).",
 }

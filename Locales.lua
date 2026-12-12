@@ -266,6 +266,7 @@ local LOCALES = {
 		GUILD_BUY_SHORT = "The guild's gold is %s short.",
 		GUILD_BUY = "Buy this tab",
 		GUILD_BUY_DESC = "Buys the next tab with the guild's gold: the game asks you to confirm.",
+		QUEST_ALSO_TIP = "Also asked for by the quest \"%s\" (%d/%d).",
 	},
 }
 -- The client's language comes in its own file, loaded after this one (Locales/<code>.lua).
