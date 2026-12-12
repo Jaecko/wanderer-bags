@@ -1,3 +1,9 @@
+# Wanderer Bags 1.2.20
+
+### Changed
+- An item a quest of your journal asks for now goes to the Quest section, even when you set it aside (for the auction house, kept, the bank...) or put it in a section of yours. Your mark stays saved and shown, and the item goes back to its place when the quest leaves the journal. An outfit's pieces stay in their outfit.
+- The quest's sign now sits at the top left of the square (past the game's coin or arrow if one is there), your mark stays at the top right: both are easy to read.
+
 # Wanderer Bags 1.2.19
 
 ### Fixed

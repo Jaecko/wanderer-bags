@@ -136,9 +136,14 @@ end
 -- (inBank), what is for the bank is home: its kind's section.
 function ns.Group(kind, id, inBank)
 	local group = kind == "trade" and CraftingGroup(id) or kind
+	-- Asked by a quest of the journal: the quest section, over your section and your marks (they stay saved and
+	-- shown by their sign; the item returns to its place when the quest leaves the journal). An outfit's piece
+	-- stays in its outfit.
+	local outfit = ns.InOutfit and ns.InOutfit(id) and OutfitSection()
+	if id and not outfit and ns.QuestNeed(id) then return "quest" end
 	local placed = ns.Placed(id)
 	if placed then return ns.CUSTOM .. placed end
-	if ns.InOutfit and ns.InOutfit(id) and OutfitSection() then return "outfits" end
+	if outfit then return "outfits" end
 	local mark = ns.Mark(id)
 	if mark == "junk" then return "junk" end
 	if mark == "auction" then return "auction" end
@@ -700,14 +705,14 @@ function ns.NewInventory(spec)
 		button.wandererLock:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
 		button.wandererLock:SetTexture(LOCK_MARK)
 		button.wandererLock:Hide()
-		-- (a quest's mark beside yours, when your mark holds the corner: both stay visible)
+		-- (a quest's mark at the top left, when your mark holds the top right: both stay visible)
 		button.wandererQuestShadow = button:CreateTexture(nil, "OVERLAY", nil, 1)
 		button.wandererQuestShadow:SetSize(MARK_SIZE, MARK_SIZE)
-		button.wandererQuestShadow:SetPoint("TOPRIGHT", button, "TOPRIGHT", -MARK_SIZE - 1, -2)
+		button.wandererQuestShadow:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
 		button.wandererQuestShadow:Hide()
 		button.wandererQuest = button:CreateTexture(nil, "OVERLAY", nil, 2)
 		button.wandererQuest:SetSize(MARK_SIZE, MARK_SIZE)
-		button.wandererQuest:SetPoint("TOPRIGHT", button, "TOPRIGHT", -MARK_SIZE - 2, -1)
+		button.wandererQuest:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
 		button.wandererQuest:Hide()
 		button.wandererLevel = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 		button.wandererLevel:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
@@ -831,6 +836,16 @@ function ns.NewInventory(spec)
 		if type(button.JunkIcon) == "table" then button.JunkIcon:SetShown(item and settings.junk and item.group == "junk" or false) end
 		if type(button.UpgradeIcon) == "table" then
 			button.UpgradeIcon:SetShown(item and settings.upgrade and item.kind == "gear" and W.IsUpgrade(item.link) or false)
+		end
+		-- (the quest's sign at the top left, past the game's coin or arrow when one is there)
+		if both then
+			local crowded = type(button.JunkIcon) == "table" and button.JunkIcon:IsShown()
+				or type(button.UpgradeIcon) == "table" and button.UpgradeIcon:IsShown()
+			local x = crowded and MARK_SIZE + 2 or 1
+			button.wandererQuest:ClearAllPoints()
+			button.wandererQuest:SetPoint("TOPLEFT", button, "TOPLEFT", x, -1)
+			button.wandererQuestShadow:ClearAllPoints()
+			button.wandererQuestShadow:SetPoint("TOPLEFT", button, "TOPLEFT", x + 1, -2)
 		end
 		local level = item and settings.itemLevel and item.kind == "gear" and item.level > 1 and item.level
 		button.wandererLevel:SetText(level and tostring(level) or "")
