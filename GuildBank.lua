@@ -273,13 +273,15 @@ ns.GuildSquareClick = SquareClick
 
 local function SquareTip(square)
 	if not square.wandererItem then return end
-	GameTooltip:SetOwner(square, "ANCHOR_RIGHT")
-	if GameTooltip.SetGuildBankItem then
-		Safe(GameTooltip.SetGuildBankItem, GameTooltip, Current(), square.slot)
-	elseif square.wandererItem.link then
-		Safe(GameTooltip.SetHyperlink, GameTooltip, square.wandererItem.link)
-	end
-	GameTooltip:Show()
+	local Skin = W.Skin
+	if not Skin.ShowGameTip then return end
+	Skin.ShowGameTip(square, function(tip)
+		if tip.SetGuildBankItem then
+			Safe(tip.SetGuildBankItem, tip, Current(), square.slot)
+		elseif square.wandererItem.link then
+			Safe(tip.SetHyperlink, tip, square.wandererItem.link)
+		end
+	end, "ANCHOR_RIGHT")
 end
 
 local function Square(parent, slot)
@@ -291,7 +293,7 @@ local function Square(parent, slot)
 	square:SetScript("OnDragStart", function(self) if self.wandererItem and not Cursor() then PickOrDrop(self) end end)
 	square:SetScript("OnReceiveDrag", function(self) SquareClick(self, "LeftButton") end)
 	square:SetScript("OnEnter", SquareTip)
-	square:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	square:SetScript("OnLeave", function(self) W.Skin.HideTip(self) end)
 	square.UpdateTooltip = SquareTip
 	-- (the game's stack window splits through this)
 	square.SplitStack = function(self, split) Call("SplitGuildBankItem", Current(), self.slot, split) end

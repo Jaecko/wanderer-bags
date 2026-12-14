@@ -661,8 +661,11 @@ function ns.NewInventory(spec)
 				-- (the older bank's own container: the game reads its tooltip as one of your inventory's slots)
 				if item and item.bag == (BANK_CONTAINER or -1) and type(_G.BankButtonIDToInvSlotID) == "function"
 					and not (GameTooltip:IsOwned(square) and GameTooltip:NumLines() > 0) then
-					GameTooltip:SetOwner(square, "ANCHOR_RIGHT")
-					Safe(GameTooltip.SetInventoryItem, GameTooltip, "player", _G.BankButtonIDToInvSlotID(item.slot))
+					if W.Skin.ShowGameTip then
+						W.Skin.ShowGameTip(square, function(tip)
+							Safe(tip.SetInventoryItem, tip, "player", _G.BankButtonIDToInvSlotID(item.slot))
+						end, "ANCHOR_RIGHT")
+					end
 				end
 				if not (item and GameTooltip:IsOwned(square)) then return end
 				-- (the game writes the tooltip again while it is shown: with its post call, the words come back each time)
