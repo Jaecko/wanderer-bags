@@ -1422,6 +1422,8 @@ function ns.NewInventory(spec)
 		end
 		self.ChainLinks()
 		W.Skin.Get(window):Layout()
+		-- (the square under a still mouse, its content changed: its tooltip read again)
+		if W.Skin.RefreshHover then W.Skin.RefreshHover(window) end
 	end
 
 	-- The room the title and the links shown take on the window's first line (the margins included).
