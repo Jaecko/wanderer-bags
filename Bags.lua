@@ -115,7 +115,11 @@ local function Tuck(frame)
 	if type(frame) ~= "table" or not frame.SetParent then return end
 	-- (never moved in a fight, the game's bags hold protected buttons: done as it ends, as last asked)
 	if InCombatLockdown() then return U.AfterFight(frame, function() Tuck(frame) end) end
-	local mine = On() and (frame == _G.ContainerFrameCombinedBags or IsBag(frame.GetID and frame:GetID()))
+	-- (a numbered frame has no id before the game uses it, GetID() = 0 reads as the backpack: only one in use, or
+	-- already kept, says which bag it holds; the game sets the id in ContainerFrame_GenerateFrame, hooked below)
+	local combined = frame == _G.ContainerFrameCombinedBags
+	local known = combined or parents[frame] ~= nil or (frame.IsShown and frame:IsShown())
+	local mine = On() and known and (combined or IsBag(frame.GetID and frame:GetID()))
 	if mine and frame:GetParent() ~= hidden then
 		parents[frame] = frame:GetParent()
 		frame:SetParent(hidden)
@@ -218,6 +222,10 @@ local function FollowBags()
 	for _, frame in pairs(GameFrames()) do
 		Tuck(frame)
 		frame:HookScript("OnShow", Tuck)
+	end
+	-- (the game reuses a frame for any bag: judged again once it has its id, a bag that is not ours is given back)
+	if type(_G.ContainerFrame_GenerateFrame) == "function" then
+		hooksecurefunc("ContainerFrame_GenerateFrame", function(frame) Tuck(frame) end)
 	end
 end
 
