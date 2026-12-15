@@ -106,26 +106,25 @@ local function IsBag(id)
 	return false
 end
 
--- The game's frames for your bags (all of them together, or one by one): kept under this hidden frame while
--- the window is on, back under their own parent when it is off. Another container stays the game's.
-local hidden = CreateFrame("Frame")
-hidden:Hide()
-local parents = {} -- the game's frame -> its own parent
+-- The game's frames for your bags (all of them together, or one by one): kept under a hidden frame while the
+-- window is on, back under their own parent when it is off (U.GameWindowAway, tucked). Another container stays the
+-- game's.
 local function Tuck(frame)
 	if type(frame) ~= "table" or not frame.SetParent then return end
 	-- (never moved in a fight, the game's bags hold protected buttons: done as it ends, as last asked)
 	if InCombatLockdown() then return U.AfterFight(frame, function() Tuck(frame) end) end
+	-- (U.GameWindowAway: the core after API 27; an older core leaves the game's bags as they are)
+	local object = U.GameWindowAway and U.GameWindowAway(frame, { method = "tuck", plain = true })
+	if not object then return end
 	-- (a numbered frame has no id before the game uses it, GetID() = 0 reads as the backpack: only one in use, or
 	-- already kept, says which bag it holds; the game sets the id in ContainerFrame_GenerateFrame, hooked below)
 	local combined = frame == _G.ContainerFrameCombinedBags
-	local known = combined or parents[frame] ~= nil or (frame.IsShown and frame:IsShown())
+	local known = combined or object.Away() or (frame.IsShown and frame:IsShown())
 	local mine = On() and known and (combined or IsBag(frame.GetID and frame:GetID()))
-	if mine and frame:GetParent() ~= hidden then
-		parents[frame] = frame:GetParent()
-		frame:SetParent(hidden)
-	elseif not mine and parents[frame] then
-		frame:SetParent(parents[frame])
-		parents[frame] = nil
+	if mine then
+		object.Set(true)
+	elseif object.Away() then
+		object.Set(false)
 	end
 end
 

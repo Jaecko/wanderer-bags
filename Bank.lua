@@ -178,6 +178,8 @@ local function Viewable(kind)
 end
 
 -- The game's bank window: in sight only when asked for.
+-- (kept off-screen, not tucked: BankFrame's OnShow selects its default tab, which the game's own deposit click reads through
+-- BankFrame:GetActiveBankType(), and opens the bags; BankFrame_Open also tests IsShown only after ShowUIPanel)
 local function HideGameBank()
 	U.HideOffScreen(_G.BankFrame, On() and bankerOpen and not gameShown)
 end

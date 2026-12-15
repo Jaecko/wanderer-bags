@@ -937,6 +937,8 @@ local function PlaceGame() if placeGame then placeGame() end end
 local function HookGame()
 	local frame = rawget(_G, "GuildBankFrame")
 	if placeGame or type(frame) ~= "table" or not frame.HookScript then return end
+	-- Kept off-screen, not tucked: the game shows its vault then asks GuildBankFrame:IsVisible() and closes the vault when it is
+	-- not (Blizzard_GuildBankUI_Bootstrap, GuildBankFrame_Show).
 	placeGame = W.Skin.AsideGameWindow(frame, function() return atBank and mode == "wanderer" end)
 	-- (the game puts its window away when the vault is out of reach: the visit ends with it)
 	frame:HookScript("OnHide", function() if ns.GuildVisitEnded then ns.GuildVisitEnded() end end)
