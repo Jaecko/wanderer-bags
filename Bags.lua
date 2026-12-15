@@ -109,10 +109,10 @@ end
 -- The game's frames for your bags (all of them together, or one by one): kept under a hidden frame while the
 -- window is on, back under their own parent when it is off (U.GameWindowAway, tucked). Another container stays the
 -- game's.
-local function Tuck(frame)
+local function Tuck(frame, unused)
 	if type(frame) ~= "table" or not frame.SetParent then return end
 	-- (never moved in a fight, the game's bags hold protected buttons: done as it ends, as last asked)
-	if InCombatLockdown() then return U.AfterFight(frame, function() Tuck(frame) end) end
+	if InCombatLockdown() then return U.AfterFight(frame, function() Tuck(frame, unused) end) end
 	-- (U.GameWindowAway: the core after API 27; an older core leaves the game's bags as they are)
 	local object = U.GameWindowAway and U.GameWindowAway(frame, { method = "tuck", plain = true })
 	if not object then return end
@@ -120,7 +120,9 @@ local function Tuck(frame)
 	-- already kept, says which bag it holds; the game sets the id in ContainerFrame_GenerateFrame, hooked below)
 	local combined = frame == _G.ContainerFrameCombinedBags
 	local known = combined or object.Away() or (frame.IsShown and frame:IsShown())
-	local mine = On() and known and (combined or IsBag(frame.GetID and frame:GetID()))
+	-- (unused: a numbered frame nobody uses yet is kept from the start, none stays on screen in a fight; the hook below
+	-- gives it back if the game opens it for a bag that is not ours)
+	local mine = On() and (unused and not known or known and (combined or IsBag(frame.GetID and frame:GetID())))
 	if mine then
 		object.Set(true)
 	elseif object.Away() then
@@ -219,7 +221,7 @@ local function FollowBags()
 		if type(_G[name]) == "function" then hooksecurefunc(name, Moved) end
 	end
 	for _, frame in pairs(GameFrames()) do
-		Tuck(frame)
+		Tuck(frame, true)
 		frame:HookScript("OnShow", Tuck)
 	end
 	-- (the game reuses a frame for any bag: judged again once it has its id, a bag that is not ours is given back)
@@ -230,7 +232,7 @@ end
 
 -- The option turned on or off: the game's frames tucked away or given back.
 function ns.TuckGameBags()
-	for _, frame in pairs(GameFrames()) do Tuck(frame) end
+	for _, frame in pairs(GameFrames()) do Tuck(frame, true) end
 end
 
 -- Init ---------------------------------------------------------------------------------------
@@ -238,7 +240,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- An older Wanderer: said once, nothing taken.
-	if (W.API or 1) < 17 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 28 then return W.Print(L.NEEDS_WANDERER) end
 	-- (a weight, what you play, your talents changed: the green arrows judged again at once)
 	W.OnComparisonChanged(function() ns.RefreshAll() end)
 	W.RegisterExtension({
