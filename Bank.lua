@@ -215,7 +215,7 @@ function ns.MarkedInBags()
 	U.EachBagItem(function(bag, slot, info)
 		local id = Clean(info.itemID)
 		local wanted = id and (ns.IsForBank(id) or sections and ns.SectionToBank(ns.SectionOf(bag, slot)))
-		if wanted and not Clean(info.isLocked) and not ns.QuestNeed(id) and not (shop and Safe(shop, id)) then
+		if wanted and not Clean(info.isLocked) and not ns.QuestNow(id) and not (shop and Safe(shop, id)) then
 			list[#list + 1] = { bag = bag, slot = slot, id = id, count = Clean(info.stackCount) or 1 }
 		end
 	end)

@@ -135,6 +135,16 @@ function ns.QuestUse(id, quest)
 	return { state = "later", quest = QuestTitle(starts) }
 end
 
+-- Of use to a quest of your log now: asked by it, or given for it, used on the way (a vial to fill, a whistle: the
+-- game files many of them as consumables or odds and ends).
+function ns.QuestNow(id)
+	if not id then return false end
+	if ns.QuestNeed(id) then return true end
+	local api = QuestsApi()
+	local use = api and api.ItemUse(id)
+	return use and use.state == "active" or false
+end
+
 -- The words of it in the item's tooltip (nil: nothing to say).
 function ns.QuestUseWords(use)
 	if not use then return QuestsApi() and W.Settings("quests") and L.QUEST_UNKNOWN_TIP or nil end
@@ -148,10 +158,10 @@ function ns.QuestUseWords(use)
 end
 
 -- Never sold, whatever the bags' window: kept (or in a section of yours), for the auction house or the bank, asked
--- for by a quest, an outfit's piece. The one rule of the sale, the junk and the cheapest list.
+-- for or used by a quest, an outfit's piece. The one rule of the sale, the junk and the cheapest list.
 function ns.NeverSold(id)
 	if not id then return false end
-	return ns.IsKept(id) or ns.IsForAuction(id) or ns.IsForBank(id) or ns.QuestNeed(id) ~= nil or ns.InOutfit(id) ~= nil
+	return ns.IsKept(id) or ns.IsForAuction(id) or ns.IsForBank(id) or ns.QuestNow(id) or ns.InOutfit(id) ~= nil
 end
 
 -- Not offered at the auction house: kept, or an outfit's piece (an item in a section of yours may be posted there).

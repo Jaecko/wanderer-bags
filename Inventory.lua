@@ -41,7 +41,12 @@ ns.CUSTOM = "custom:" -- a section of yours: this, then its name
 local SELLABLE = { junk = true, others = true } -- what a merchant may take, a link away
 local BUYBACK = 12 -- what a merchant buys back: the last twelve sold
 local DEAR = 3 -- a reagent the auction house pays that many times the merchant: left aside when selling "for other professions"
-local BIND_ON_EQUIP = 2 -- (the game's bind type: when equipped)
+local BIND_ON_EQUIP, BIND_TO_QUEST = 2, 4 -- (the game's bind types: when equipped, a quest's item)
+local binds = {} -- item id -> its bind type (the same for good; kept once the game tells it)
+local function BindOf(id, link)
+	if binds[id] == nil then binds[id] = Clean((select(14, Safe(C_Item and C_Item.GetItemInfo or GetItemInfo, link)))) end
+	return binds[id]
+end
 local RESORT_TIME = 2 -- after Sort: ranked anew that long (the game moves the items a while)
 local LOCK_MARK = "Interface\\PetBattles\\PetBattle-LockIcon"
 local AUCTION_MARK = "Interface\\Minimap\\Tracking\\Auctioneer"
@@ -142,11 +147,11 @@ end
 -- (inBank), what is for the bank is home: its kind's section. done: a quest item whose quests are behind you.
 function ns.Group(kind, id, inBank, done)
 	local group = kind == "trade" and CraftingGroup(id) or (kind == "quest" and done and "questdone") or kind
-	-- Asked by a quest of the journal: the quest section, over your section and your marks (they stay saved and
+	-- Asked by a quest of the journal, or used for it: the quest section, over your section and your marks (they stay saved and
 	-- shown by their sign; the item returns to its place when the quest leaves the journal). An outfit's piece
 	-- stays in its outfit.
 	local outfit = ns.InOutfit and ns.InOutfit(id) and OutfitSection()
-	if id and not outfit and ns.QuestNeed(id) then return "quest" end
+	if id and not outfit and ns.QuestNow(id) then return "quest" end
 	local placed = ns.Placed(id)
 	if placed then return ns.CUSTOM .. placed end
 	if outfit then return "outfits" end
@@ -206,6 +211,8 @@ local function Read(bag, slot, source, inBank)
 	local isQuest = type(quest) == "table" and (Clean(quest.isQuestItem) or Clean(quest.questID)) and true or false
 	local kind, equip = ns.KindOf(id, quality, Clean(info.hasNoValue), isQuest)
 	if id and not link then ns.AskItem(id) end
+	-- (a quest's item by its bind alone: filed by the game as a consumable, a key, odds and ends)
+	if kind ~= "quest" and kind ~= "gear" and id and link and BindOf(id, link) == BIND_TO_QUEST then kind = "quest" end
 	-- (what a quest item is of use to now: an option, on unless turned off)
 	local settings = ns.Settings()
 	local told = kind == "quest" and settings and settings.questUse ~= false
@@ -215,7 +222,7 @@ local function Read(bag, slot, source, inBank)
 	-- (gear that binds when equipped and is not bound yet: in the bags only, a bank seen before does not say)
 	local boe = false
 	if kind == "gear" and link and not source and not Clean(info.isBound) then
-		boe = Clean((select(14, Safe(C_Item and C_Item.GetItemInfo or GetItemInfo, link)))) == BIND_ON_EQUIP
+		boe = id and BindOf(id, link) == BIND_ON_EQUIP or false
 	end
 	return { bag = bag, slot = slot, id = id, link = link, kind = kind, quality = quality, name = name, level = level,
 		equip = equip, boe = boe, live = not source, count = Clean(info.stackCount) or 1, info = info, quest = quest,
@@ -630,9 +637,9 @@ function ns.NewInventory(spec)
 		elseif item.useTold then
 			lines[#lines + 1] = ns.QuestUseWords(item.use)
 		elseif item.kind ~= "quest" and ns.Settings() and ns.Settings().questUse ~= false then
-			-- (an ordinary item a quest to come asks for: said here alone; not those asked again and again, cloth to give)
+			-- (an ordinary item used for a quest of your log; one a quest to come asks for: said here alone; not those asked again and again, cloth to give)
 			local use = ns.QuestUse(item.id)
-			if use and use.state == "later" and not use.again then lines[#lines + 1] = ns.QuestUseWords(use) end
+			if use and (use.state == "active" or (use.state == "later" and not use.again)) then lines[#lines + 1] = ns.QuestUseWords(use) end
 		end
 		local blue = W.Skin.COLORS.blue
 		for _, line in ipairs(lines) do GameTooltip:AddLine(line, blue[1], blue[2], blue[3], true) end
@@ -673,7 +680,7 @@ function ns.NewInventory(spec)
 					local item = square.wandererItem
 					local mark, value = MarkOf(item and item.id)
 					local words = W.IsMerchantOpen() and (MarkWords(mark, value, "blocked")
-						or (item and ns.QuestNeed(item.id) and L.QUEST_BLOCKED))
+						or (item and ns.QuestNow(item.id) and L.QUEST_BLOCKED))
 						or (ns.Mark(item and item.id) == "keep" and PadWords("KEPT_BLOCKED") or L.OUTFIT_BLOCKED)
 					UIErrorsFrame:AddMessage(words or PadWords("KEPT_BLOCKED"), 1, 0.1, 0.1)
 				end
@@ -804,7 +811,7 @@ function ns.NewInventory(spec)
 		-- enough).
 		local asked
 		if item and item.kind ~= "quest" then
-			asked = ns.QuestNeed(item.id) and QUEST_MARK or nil
+			asked = ns.QuestNow(item.id) and QUEST_MARK or nil
 		elseif item and item.use then
 			local starts = type(item.quest) == "table" and Clean(item.quest.questID) and not Clean(item.quest.isActive)
 			asked = not (starts and item.use.state == "later") and USE_MARK[item.use.state] or nil
