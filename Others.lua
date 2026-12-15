@@ -126,8 +126,6 @@ end
 local function Rows(id)
 	local settings = ns.Settings()
 	if not (settings and settings.enabled and settings.others) then return nil end
-	-- (another addon already says it in the same tooltip)
-	if W.Yields and W.Yields("altCounts") then return nil end
 	local rows = {}
 	for _, who in ipairs(ns.Carriers(id)) do
 		rows[#rows + 1] = { ClassColoredName(who.name, who.class), Amount(who.bags, who.bank) }

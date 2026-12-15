@@ -13,13 +13,9 @@ local W = Wanderer
 local U = W and W.Util
 local Safe, Clean = U and U.Safe, U and U.Clean
 
--- Another bags addon (Baganator, Bagnon, AdiBags, ArkInventory, ElvUI's bags) has the bags: Wanderer Bags steps
--- aside, the game's bag windows stay that addon's (what you keep stays guarded at merchants).
-local function Yielded() return W and W.Yields and W.Yields("bags") and true or false end
-
 local function On()
 	local settings = ns.Settings()
-	return settings and settings.enabled and not Yielded() and true or false
+	return settings and settings.enabled and true or false
 end
 ns.On = On
 
@@ -263,10 +259,7 @@ function ns.Init()
 			local enabled = o.Checkbox("bags", "enabled", L.ENABLE, L.ENABLE_DESC, ns.RefreshAll)
 			-- (with a controller: the bottom button uses, the top one takes in hand)
 			if type(enabled) == "table" then enabled.descPad = L.ENABLE_DESC_PAD end
-			-- (greyed while another bags addon has the bags, with its name)
-			o.Yield(enabled, "bags")
-			local isOn = o.IsOn("bags", "enabled")
-			local function on() return isOn() and not Yielded() end
+			local on = o.IsOn("bags", "enabled")
 			local function Sub(widget) o.Under(widget, enabled, on) end
 			local function Check(key, label, desc)
 				local row = o.Checkbox("bags", key, label, desc, ns.RefreshAll)
@@ -303,10 +296,9 @@ function ns.Init()
 			o.Needs(upgrade, function() return W.ComparisonOn() and true or false end, L.TOOLTIPS_UPGRADE)
 			Check("junk", L.JUNK, L.JUNK_DESC)
 
-			-- Over an item: your other characters (greyed, with its name, while another addon says it).
+			-- Over an item: your other characters.
 			o.Header(L.SECTION_OVER_ITEMS)
-			local others = Check("others", L.OTHERS, L.OTHERS_DESC)
-			o.Yield(others, "altCounts")
+			Check("others", L.OTHERS, L.OTHERS_DESC)
 
 			-- (on: the mark itself is your choice; Shift held at the banker skips it once)
 			o.Header(L.SECTION_AUTOMATIONS)
@@ -319,8 +311,7 @@ function ns.Init()
 	SlashCmdList.WANDERERBAGS = function()
 		if bags.IsShown() then return bags.Close() end
 		if On() then return bags.Open() end
-		-- (never a silent key: another bags addon has them, or the window is off)
-		if Yielded() then return W.Print(L.MSG_COMPAT_LEFT:format(W.Yields("bags"), L.COMPAT_JOB_BAGS)) end
+		-- (never a silent key: the window is off)
 		W.Print(L.EXT_TURNED_OFF:format(L.TITLE))
 	end
 	FollowBags()
