@@ -35,7 +35,7 @@ local REFRESH_DELAY = 0.05 -- many updates at once: one drawing
 
 local SHARED_KINDS = { quest = "QUESTS", gear = "GEAR", auction = "FOR_AUCTION" }
 local CATEGORY_ORDER = { "new", "outfits", "custom", "gear", "consumable", "professions", "alts", "trade", "quest", "other", "auction",
-	"bank", "others", "junk", "kept" }
+	"bank", "others", "questdone", "junk", "kept" }
 local PROFESSION = "profession:" -- a section of one of your professions: this, then its name
 ns.CUSTOM = "custom:" -- a section of yours: this, then its name
 local SELLABLE = { junk = true, others = true } -- what a merchant may take, a link away
@@ -47,6 +47,12 @@ local LOCK_MARK = "Interface\\PetBattles\\PetBattle-LockIcon"
 local AUCTION_MARK = "Interface\\Minimap\\Tracking\\Auctioneer"
 -- Needed by a quest: the game's yellow question mark (its grey one was too faint over an icon).
 local QUEST_ATLAS, QUEST_MARK = "QuestTurnin", "Interface\\GossipFrame\\ActiveQuestIcon"
+-- For a quest you have not taken yet: the game's yellow exclamation mark. For quests behind you: a green check, the
+-- icon in grey.
+local LATER_ATLAS, LATER_MARK = "QuestNormal", "Interface\\GossipFrame\\AvailableQuestIcon"
+local DONE_MARK = "glyph:check"
+local USE_MARK = { active = QUEST_MARK, later = LATER_MARK, done = DONE_MARK }
+local USE_RANK = { active = 1, later = 2, done = 4 } -- their order in a section (3: not known), after what is no quest's
 -- In a section of yours: Wanderer's grid in its gold (the padlock is what you keep alone).
 local SECTION_MARK = "glyph:grid"
 local BANK_MARK = "Interface\\Minimap\\Tracking\\Banker"
@@ -133,9 +139,9 @@ end
 
 -- Where an item goes: its kind's section, crafting by profession, then your say over it (your section, an outfit
 -- of yours, junk, for the auction house, for the bank, or kept: their own section, at the bottom). In the bank
--- (inBank), what is for the bank is home: its kind's section.
-function ns.Group(kind, id, inBank)
-	local group = kind == "trade" and CraftingGroup(id) or kind
+-- (inBank), what is for the bank is home: its kind's section. done: a quest item whose quests are behind you.
+function ns.Group(kind, id, inBank, done)
+	local group = kind == "trade" and CraftingGroup(id) or (kind == "quest" and done and "questdone") or kind
 	-- Asked by a quest of the journal: the quest section, over your section and your marks (they stay saved and
 	-- shown by their sign; the item returns to its place when the quest leaves the journal). An outfit's piece
 	-- stays in its outfit.
@@ -200,6 +206,10 @@ local function Read(bag, slot, source, inBank)
 	local isQuest = type(quest) == "table" and (Clean(quest.isQuestItem) or Clean(quest.questID)) and true or false
 	local kind, equip = ns.KindOf(id, quality, Clean(info.hasNoValue), isQuest)
 	if id and not link then ns.AskItem(id) end
+	-- (what a quest item is of use to now: an option, on unless turned off)
+	local settings = ns.Settings()
+	local told = kind == "quest" and settings and settings.questUse ~= false
+	local use = told and ns.QuestUse(id, quest) or nil
 	local name = U.LinkName(link) or ""
 	local level = kind == "gear" and link and Clean(Safe(C_Item and C_Item.GetDetailedItemLevelInfo, link)) or 0
 	-- (gear that binds when equipped and is not bound yet: in the bags only, a bank seen before does not say)
@@ -210,7 +220,8 @@ local function Read(bag, slot, source, inBank)
 	return { bag = bag, slot = slot, id = id, link = link, kind = kind, quality = quality, name = name, level = level,
 		equip = equip, boe = boe, live = not source, count = Clean(info.stackCount) or 1, info = info, quest = quest,
 		fresh = not source and C_NewItems and Clean(Safe(C_NewItems.IsNewItem, bag, slot)) and true or false,
-		group = ns.Group(kind, id, inBank) }
+		use = use, useTold = told, useRank = told and (use and USE_RANK[use.state] or 3) or 0,
+		group = ns.Group(kind, id, inBank, use and use.state == "done") }
 end
 
 -- The section by kind of an item in your bags (the one it is drawn in, "just picked up" aside).
@@ -219,8 +230,9 @@ function ns.SectionOf(bag, slot)
 	return item and item.group
 end
 
--- Better first: rarer, higher level, then by name and by stack.
+-- Better first: rarer, higher level, then by name and by stack (quest items: those of your log's quests first).
 local function Before(a, b)
+	if a.useRank ~= b.useRank then return a.useRank < b.useRank end
 	if a.quality ~= b.quality then return a.quality > b.quality end
 	if a.level ~= b.level then return a.level > b.level end
 	if a.name ~= b.name then return a.name < b.name end
@@ -356,10 +368,12 @@ end
 
 -- A corner's sign: a file, a glyph of Wanderer's ("glyph:<name>", in its gold), or the outfit's hanger and the
 -- quest's mark (an atlas when the game has it).
-local SIGN_ATLAS = { [OUTFIT_FILE] = OUTFIT_ATLAS, [QUEST_MARK] = QUEST_ATLAS }
+local SIGN_ATLAS = { [OUTFIT_FILE] = OUTFIT_ATLAS, [QUEST_MARK] = QUEST_ATLAS, [LATER_MARK] = LATER_ATLAS }
 local function SetSign(texture, file)
 	if file:find("glyph:", 1, true) == 1 then
 		W.Skin.GlyphOn(texture, file:sub(7))
+		local good = W.Skin.COLORS.good
+		if file == DONE_MARK then texture:SetVertexColor(good[1], good[2], good[3]) end
 		return
 	end
 	texture:SetVertexColor(1, 1, 1)
@@ -399,12 +413,17 @@ local function PaintCooldown(button, item, live)
 	end
 end
 
+-- A quest item whose quests are behind you: its icon in grey.
+local function Spent(item) return item and item.use and item.use.state == "done" or false end
+
 -- A square's quest border: the game's own (its UpdateQuestItem), else its quest texture set here (a quest to
 -- start: the game's bang; a quest's item: its border).
 local function PaintQuest(button, item)
 	local quest = item and type(item.quest) == "table" and item.quest
 	local isQuestItem, questID, isActive = quest and Clean(quest.isQuestItem), quest and Clean(quest.questID),
 		quest and Clean(quest.isActive)
+	-- (the quest it started is done: no more "!" over it)
+	if questID and item.use and item.use.state == "done" then isQuestItem, questID = true, nil end
 	if button.UpdateQuestItem then
 		pcall(button.UpdateQuestItem, button, isQuestItem, questID, isActive)
 		return
@@ -608,6 +627,12 @@ function ns.NewInventory(spec)
 			-- (your mark and the quest's, both said)
 			local words = lines[1] and L.QUEST_ALSO_TIP or L.QUEST_NEED_TIP
 			lines[#lines + 1] = words:format(need.quest, need.have, need.need)
+		elseif item.useTold then
+			lines[#lines + 1] = ns.QuestUseWords(item.use)
+		elseif item.kind ~= "quest" and ns.Settings() and ns.Settings().questUse ~= false then
+			-- (an ordinary item a quest to come asks for: said here alone; not those asked again and again, cloth to give)
+			local use = ns.QuestUse(item.id)
+			if use and use.state == "later" and not use.again then lines[#lines + 1] = ns.QuestUseWords(use) end
 		end
 		local blue = W.Skin.COLORS.blue
 		for _, line in ipairs(lines) do GameTooltip:AddLine(line, blue[1], blue[2], blue[3], true) end
@@ -775,19 +800,25 @@ function ns.NewInventory(spec)
 		button.wandererLink = item and item.link
 		button.wandererItem = item
 		local mark = MarkOf(item and item.id)
-		-- Asked by one of your quests (an ordinary item: the game marks its own quest items).
-		local asked = item and item.kind ~= "quest" and ns.QuestNeed(item.id) and true or false
-		local needed = not (mark and mark.sign) and asked
+		-- Asked by one of your quests; a quest item: what it is of use to (the game's own "!" over what starts a quest is
+		-- enough).
+		local asked
+		if item and item.kind ~= "quest" then
+			asked = ns.QuestNeed(item.id) and QUEST_MARK or nil
+		elseif item and item.use then
+			local starts = type(item.quest) == "table" and Clean(item.quest.questID) and not Clean(item.quest.isActive)
+			asked = not (starts and item.use.state == "later") and USE_MARK[item.use.state] or nil
+		end
 		-- (one sign: kept, your section, the auction house, the bank, an outfit, then a quest; with a mark of yours
 		-- the quest's sign comes beside it)
-		local sign = mark and mark.sign or needed and QUEST_MARK or nil
+		local sign = mark and mark.sign or asked
 		local both = asked and mark and mark.sign and true or false
 		button.wandererQuest:SetShown(both)
 		button.wandererQuestShadow:SetShown(both)
-		if both and not button.wandererQuestSet then
-			button.wandererQuestSet = true
-			SetSign(button.wandererQuest, QUEST_MARK)
-			SetSign(button.wandererQuestShadow, QUEST_MARK)
+		if both and button.wandererQuestSign ~= asked then
+			button.wandererQuestSign = asked
+			SetSign(button.wandererQuest, asked)
+			SetSign(button.wandererQuestShadow, asked)
 			button.wandererQuestShadow:SetVertexColor(0, 0, 0, 0.7)
 		end
 		button.wandererLock:SetShown(sign ~= nil)
@@ -823,7 +854,7 @@ function ns.NewInventory(spec)
 		end
 		if SetItemButtonTexture then SetItemButtonTexture(button, info and Clean(info.iconFileID)) end
 		if SetItemButtonCount then SetItemButtonCount(button, info and Clean(info.stackCount) or 0) end
-		if SetItemButtonDesaturated then SetItemButtonDesaturated(button, info and Clean(info.isLocked) and true or false) end
+		if SetItemButtonDesaturated then SetItemButtonDesaturated(button, info and Clean(info.isLocked) and true or Spent(item)) end
 		if SetItemButtonQuality then SetItemButtonQuality(button, item and item.quality, item and item.link) end
 		PaintCooldown(button, item, button.wandererLive)
 		if button.UpdateNewItem and item then
@@ -1518,7 +1549,7 @@ function ns.NewInventory(spec)
 		local button = bag and slot and pools.live[bag] and pools.live[bag][slot]
 		if not (button and button:IsShown() and SetItemButtonDesaturated) then return end
 		local info = Safe(C_Container.GetContainerItemInfo, bag, slot)
-		SetItemButtonDesaturated(button, type(info) == "table" and Clean(info.isLocked) and true or false)
+		SetItemButtonDesaturated(button, type(info) == "table" and Clean(info.isLocked) and true or Spent(button.wandererItem))
 	end
 
 	-- Your money, or the window's own (a bank that keeps none: nothing).

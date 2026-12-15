@@ -110,6 +110,43 @@ function ns.QuestNeed(id)
 	return id and W.QuestNeed(id) or nil
 end
 
+-- What a quest item is of use to now: { state = "active" (a quest of your log), "later" (one you have not taken yet),
+-- "done" (behind you), quest (its name), level (from which one), ... } (Wanderer Quests knows every quest: see its
+-- ItemUse), else what the game alone says: your log, the quest the item starts. nil: not known.
+-- quest: what the game says of the item's square (GetContainerItemQuestInfo).
+local function QuestTitle(id) return U.Clean(U.Safe(C_QuestLog and C_QuestLog.GetTitleForQuestID, id)) end
+local function QuestsApi()
+	local api = _G.WandererQuests
+	return type(api) == "table" and api.ItemUse and api or nil
+end
+function ns.QuestUse(id, quest)
+	if not id then return nil end
+	local need = ns.QuestNeed(id)
+	if need then return { state = "active", quest = need.quest } end
+	local starts = type(quest) == "table" and U.Clean(quest.questID) or nil
+	if starts and U.Clean(quest.isActive) then return { state = "active", quest = QuestTitle(starts) } end
+	local api = QuestsApi()
+	local use = api and api.ItemUse(id) or nil
+	if not starts or (use and (use.state == "active" or use.state == "later")) then return use end
+	-- (it still starts a quest you have not done: of use, whatever comes after it)
+	local done = U.Clean(U.Safe(C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted, starts))
+	local again = done and C_QuestLog.IsRepeatableQuest and U.Clean(U.Safe(C_QuestLog.IsRepeatableQuest, starts))
+	if done and not again then return use or { state = "done", quest = QuestTitle(starts) } end
+	return { state = "later", quest = QuestTitle(starts) }
+end
+
+-- The words of it in the item's tooltip (nil: nothing to say).
+function ns.QuestUseWords(use)
+	if not use then return QuestsApi() and W.Settings("quests") and L.QUEST_UNKNOWN_TIP or nil end
+	if use.state == "later" then
+		if not use.quest then return L.QUEST_LATER_ANY_TIP end
+		if use.level then return L.QUEST_LATER_LEVEL_TIP:format(use.quest, use.level) end
+		return L.QUEST_LATER_TIP:format(use.quest)
+	end
+	local words = { active = L.QUEST_ACTIVE_TIP, done = L.QUEST_DONE_TIP, foreign = L.QUEST_FOREIGN_TIP }
+	return use.quest and words[use.state] and words[use.state]:format(use.quest) or nil
+end
+
 -- Never sold, whatever the bags' window: kept (or in a section of yours), for the auction house or the bank, asked
 -- for by a quest, an outfit's piece. The one rule of the sale, the junk and the cheapest list.
 function ns.NeverSold(id)

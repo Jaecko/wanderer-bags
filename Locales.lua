@@ -267,6 +267,16 @@ local LOCALES = {
 		GUILD_BUY = "Buy this tab",
 		GUILD_BUY_DESC = "Buys the next tab with the guild's gold: the game asks you to confirm.",
 		QUEST_ALSO_TIP = "Also asked for by the quest \"%s\" (%d/%d).",
+		CAT_QUESTDONE = "Finished quests",
+		QUEST_ACTIVE_TIP = "For the quest \"%s\", in your journal.",
+		QUEST_LATER_TIP = "For the quest \"%s\", not taken yet.",
+		QUEST_LATER_LEVEL_TIP = "For the quest \"%s\", not taken yet: from level %d.",
+		QUEST_LATER_ANY_TIP = "For a quest you have not taken yet.",
+		QUEST_DONE_TIP = "For the quest \"%s\", behind you: no longer needed.",
+		QUEST_FOREIGN_TIP = "For the quest \"%s\", not open to this character.",
+		QUEST_UNKNOWN_TIP = "No known quest asks for it: keep it if in doubt.",
+		QUEST_USE = "What your quest items are still for",
+		QUEST_USE_DESC = "On each quest item: \"?\" for a quest of your journal, \"!\" for a quest not taken yet, a green check and a grey icon once its quests are behind you, gathered in \"Finished quests\". The quest's name is in the item's tooltip. Quests to come and finished ones need Wanderer Quests. Nothing is ever sold or destroyed for you.",
 	},
 }
 -- The client's language comes in its own file, loaded after this one (Locales/<code>.lua).

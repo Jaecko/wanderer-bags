@@ -250,7 +250,7 @@ function ns.Init()
 		title = L.TITLE,
 		news = L.NEWS_LINES,
 		defaults = { enabled = true, bank = true, guildBank = true, toBank = true, layout = "categories", byProfession = true, columns = 10, iconSize = 36, itemLevel = true,
-			upgrade = true, junk = true, others = true, outfitSection = true, boe = true, newInPlace = false },
+			upgrade = true, junk = true, others = true, outfitSection = true, boe = true, newInPlace = false, questUse = true },
 		ranges = { ["bags.columns"] = { 6, 16, 1 }, ["bags.iconSize"] = { 28, 44, 2 } },
 		refresh = function()
 			ns.TuckGameBags()
@@ -297,6 +297,7 @@ function ns.Init()
 			Sub(o.Slider("BAGS_ICON_SIZE", L.ICON_SIZE, "bags.iconSize", "%d", ns.RefreshAll))
 			Check("itemLevel", L.ITEM_LEVEL, L.ITEM_LEVEL_DESC)
 			Check("boe", L.BOE_OPTION, L.BOE_OPTION_DESC)
+			Check("questUse", L.QUEST_USE, L.QUEST_USE_DESC)
 			-- (the green arrow is Wanderer's comparison: greyed while it is off, saying so)
 			local upgrade = Check("upgrade", L.UPGRADE, L.UPGRADE_DESC)
 			o.Needs(upgrade, function() return W.ComparisonOn() and true or false end, L.TOOLTIPS_UPGRADE)
@@ -329,7 +330,7 @@ function ns.Init()
 	ns.InitOthers()
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
-		"QUEST_ACCEPTED", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_EQUIPMENT_CHANGED",
+		"QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_EQUIPMENT_CHANGED",
 		"BAG_NEW_ITEMS_UPDATED", "BANK_TABS_CHANGED", "CURRENT_SPELL_CAST_CHANGED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "EQUIPMENT_SETS_CHANGED" }) do
 		pcall(events.RegisterEvent, events, event)
 	end
@@ -372,6 +373,8 @@ function ns.Init()
 			end
 		end
 		if event == "BAG_UPDATE_DELAYED" then ns.NoteCarriedSoon() end
+		-- (the game counts a quest as done a moment after saying it: looked at again then)
+		if event == "QUEST_TURNED_IN" then C_Timer.After(1.5, ns.RefreshAll) end
 		-- (the game's outfits changed: their pieces read again)
 		if event == "EQUIPMENT_SETS_CHANGED" then return ns.OutfitsChanged() end
 		local light = LIGHT[event]
