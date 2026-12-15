@@ -274,4 +274,6 @@ ns.LOCALES.deDE = {
 		QUEST_UNKNOWN_TIP = "Keine bekannte Quest verlangt es: im Zweifel behalten.",
 		QUEST_USE = "Wofür deine Questgegenstände noch gut sind",
 		QUEST_USE_DESC = "Auf jedem Questgegenstand: „?“ für eine Quest in deinem Questlog, „!“ für eine noch nicht angenommene Quest, ein grüner Haken und ein graues Symbol, sobald seine Quests hinter dir liegen, gesammelt unter „Abgeschlossene Quests“. Der Name der Quest steht im Tooltip. Kommende und abgeschlossene Quests brauchen Wanderer Quests. Nichts wird je für dich verkauft oder zerstört.",
+		GUILD_HELP_PAD = "Der untere Knopf legt einen Gegenstand in deine Taschen, der obere nimmt ihn in die Hand. Ein Gegenstand in der Hand wird mit dem unteren Knopf abgelegt. In deinen Taschen legt der untere Knopf einen Gegenstand in den gezeigten Reiter.\nGold in der Hand, auf ein Feld gelegt, geht in die Gildenbank.\nDer obere Knopf auf einem Reiter: sein Name und sein Symbol, wenn dein Rang sie ändern darf.",
+		GUILD_TAB_EDIT_PAD = "Oberer Knopf: sein Name und sein Symbol, im Fenster des Spiels.",
 }

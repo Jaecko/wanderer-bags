@@ -259,7 +259,8 @@ local function SquareClick(square, mouse)
 		Call("ClearCursor")
 		return
 	end
-	if mouse == "RightButton" then
+	-- (a controller's bottom button is the right click: an item in hand is put down, as a mouse would)
+	if mouse == "RightButton" and not (held == "item" and U.UsingPad and U.UsingPad()) then
 		if not item then return end
 		local refusal = TakeRefusal(TabInfo(tab), true)
 		if refusal then return Refuse(refusal) end
@@ -536,7 +537,7 @@ local function PaintRows(current, query)
 		local tip = { info.name, { words, W.Skin.RGB("text") } }
 		local left = info.view and LeftWords(info)
 		if left then tip[#tip + 1] = { left, W.Skin.RGB("muted") } end
-		if row.editable then tip[#tip + 1] = { L.GUILD_TAB_EDIT, W.Skin.RGB("blue") } end
+		if row.editable then tip[#tip + 1] = { (U.UsingPad and U.UsingPad()) and L.GUILD_TAB_EDIT_PAD or L.GUILD_TAB_EDIT, W.Skin.RGB("blue") } end
 		row.tip = tip
 		row:Show()
 	end
@@ -750,6 +751,12 @@ local function Create()
 	local lift = game and GAME_LIFT or 0
 	window.bodyTop = -(margin + 104) + lift
 	local help = Skin.Help and Skin.Help(window, L.GUILD_HELP, "HEADING")
+	-- (with a controller: its buttons instead of the mouse's)
+	if help then
+		help:HookScript("OnEnter", function(frame)
+			if U.UsingPad and U.UsingPad() then Skin.ShowTip(frame, L.GUILD_HELP_PAD, "ANCHOR_BOTTOM") end
+		end)
+	end
 	-- The game's own window, on the right (the "?", the cog and the cross after it).
 	window.game = Skin.SmallButton(window, Skin.GlyphText("move", "label") .. " " .. L.GUILD_GAME, function()
 		ns.GuildUseGame(true)
@@ -962,6 +969,7 @@ local function Reopen()
 	reopen:SetFrameStrata("HIGH")
 	reopen:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 4)
 	reopen:Hide()
+	if W.Skin.PadLone then W.Skin.PadLone(reopen) end
 end
 
 local function ShowReopen()
