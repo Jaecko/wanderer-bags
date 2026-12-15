@@ -521,7 +521,7 @@ function ns.AskWithBox(words, label, accept)
 		frame.no:SetHeight(36)
 		W.Skin.CloseButton(frame, function() Answer(false) end)
 		if UISpecialFrames then table.insert(UISpecialFrames, "WandererBagsAsk") end
-		frame:HookScript("OnShow", function(self) self:SetScale(W.Skin.Scale()) end)
+		frame:HookScript("OnShow", function(self) self:SetScale(W.Skin.FitScale(self)) end)
 		frame:HookScript("OnHide", function(self) self.accept = nil end)
 		function frame.Draw()
 			local margin = W.Skin.Margin() + 10
