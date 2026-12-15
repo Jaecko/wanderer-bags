@@ -279,6 +279,9 @@ local LOCALES = {
 		QUEST_USE_DESC = "On each quest item: \"?\" for a quest of your journal, \"!\" for a quest not taken yet, a green check and a grey icon once its quests are behind you, gathered in \"Finished quests\". The quest's name is in the item's tooltip. Quests to come and finished ones need Wanderer Quests. Nothing is ever sold or destroyed for you.",
 		GUILD_HELP_PAD = "The bottom button puts an item in your bags, the top button takes it in hand. An item in hand is put down with the bottom button. In your bags, the bottom button puts an item in the tab shown.\nGold held in hand and put down on a square goes into the guild bank.\nThe top button on a tab: its name and its icon, when your rank may change them.",
 		GUILD_TAB_EDIT_PAD = "Top button: its name and its icon, in the game's window.",
+		CARD_SPLIT = "Share the stack",
+		CARD_SPLIT_ASK = "How many to take (1 to %d)?",
+		CARD_SPLIT_HAND = "They are in your hand: the top button on an empty square puts them down.",
 	},
 }
 -- The client's language comes in its own file, loaded after this one (Locales/<code>.lua).

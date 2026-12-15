@@ -276,4 +276,7 @@ ns.LOCALES.frFR = {
 		QUEST_USE_DESC = "Sur chaque objet de quête : « ? » pour une quête de votre journal, « ! » pour une quête pas encore prise, une coche verte et une icône grise une fois ses quêtes derrière vous, réunies dans « Quêtes terminées ». Le nom de la quête est dans l'infobulle de l'objet. Les quêtes à venir et terminées demandent Wanderer Quests. Rien n'est jamais vendu ni détruit à votre place.",
 		GUILD_HELP_PAD = "Le bouton du bas met un objet dans vos sacs, le bouton du haut le prend en main. Un objet tenu en main se pose avec le bouton du bas. Dans vos sacs, le bouton du bas met un objet dans l'onglet affiché.\nDe l'or tenu en main et posé sur une case va dans la banque de guilde.\nLe bouton du haut sur un onglet : son nom et son icône, quand votre rang peut les changer.",
 		GUILD_TAB_EDIT_PAD = "Bouton du haut : son nom et son icône, dans la fenêtre du jeu.",
+		CARD_SPLIT = "Partager la pile",
+		CARD_SPLIT_ASK = "Combien en prendre (1 à %d) ?",
+		CARD_SPLIT_HAND = "Ils sont dans votre main : le bouton du haut sur une case vide les pose.",
 }

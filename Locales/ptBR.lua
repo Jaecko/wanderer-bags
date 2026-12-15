@@ -276,4 +276,7 @@ ns.LOCALES.ptBR = {
 		QUEST_USE_DESC = "Em cada item de missão: \"?\" para uma missão do seu registro, \"!\" para uma missão ainda não aceita, uma marca verde e um ícone cinza quando as missões dele já ficaram para trás, reunidas em \"Missões concluídas\". O nome da missão está na descrição do item. Missões futuras e concluídas precisam do Wanderer Quests. Nada é vendido nem destruído por você.",
 		GUILD_HELP_PAD = "O botão de baixo põe um item nas suas bolsas, o de cima o pega na mão. Um item na mão é solto com o botão de baixo. Nas suas bolsas, o botão de baixo põe um item na aba mostrada.\nOuro na mão, solto numa casa, vai para o banco da guilda.\nO botão de cima numa aba: seu nome e seu ícone, quando sua patente pode mudá-los.",
 		GUILD_TAB_EDIT_PAD = "Botão de cima: seu nome e seu ícone, na janela do jogo.",
+		CARD_SPLIT = "Dividir a pilha",
+		CARD_SPLIT_ASK = "Quantos pegar (1 a %d)?",
+		CARD_SPLIT_HAND = "Estão na sua mão: o botão de cima numa casa vazia os solta.",
 }

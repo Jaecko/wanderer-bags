@@ -604,6 +604,24 @@ local function Entries(item, inSections)
 	if auction and auction.Search and frame and frame:IsShown() and item.name ~= "" then
 		list[#list + 1] = { text = L.SEARCH_AUCTION, run = Close(function() WandererAuction.Search(item.name) end) }
 	end
+	-- With a controller: what Shift and Ctrl do with a mouse (the stack shared, tried on, said in the chat).
+	if U.UsingPad and U.UsingPad() then
+		local count = item.info and tonumber(U.Clean(item.info.stackCount)) or 1
+		local split = _G.C_Container and _G.C_Container.SplitContainerItem
+		if count > 1 and split and item.bag and item.slot and not InCombatLockdown() then
+			list[#list + 1] = { text = L.CARD_SPLIT, run = Close(function()
+				W.Skin.AskText(L.CARD_SPLIT_ASK:format(count - 1), tostring(math.floor(count / 2)), function(text)
+					local many = math.floor(tonumber(text) or 0)
+					if many < 1 or many >= count or InCombatLockdown() then return end
+					U.Safe(split, item.bag, item.slot, many)
+					W.Print(L.CARD_SPLIT_HAND)
+				end, 4)
+			end) }
+		end
+		if item.link and W.Skin.PadLinkRows then
+			for _, row in ipairs(W.Skin.PadLinkRows(item.link, card.owner)) do list[#list + 1] = { text = row.text, run = Close(row.onClick) } end
+		end
+	end
 	return list
 end
 
@@ -647,7 +665,7 @@ function ns.ItemMenu(owner, item)
 		card:Hide()
 		return
 	end
-	card.item, card.inSections = item, false
+	card.item, card.inSections, card.owner = item, false, owner
 	ns.MarkHintSeen()
 	ns.FillCard()
 	card:Present(owner)

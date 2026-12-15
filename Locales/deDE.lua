@@ -276,4 +276,7 @@ ns.LOCALES.deDE = {
 		QUEST_USE_DESC = "Auf jedem Questgegenstand: „?“ für eine Quest in deinem Questlog, „!“ für eine noch nicht angenommene Quest, ein grüner Haken und ein graues Symbol, sobald seine Quests hinter dir liegen, gesammelt unter „Abgeschlossene Quests“. Der Name der Quest steht im Tooltip. Kommende und abgeschlossene Quests brauchen Wanderer Quests. Nichts wird je für dich verkauft oder zerstört.",
 		GUILD_HELP_PAD = "Der untere Knopf legt einen Gegenstand in deine Taschen, der obere nimmt ihn in die Hand. Ein Gegenstand in der Hand wird mit dem unteren Knopf abgelegt. In deinen Taschen legt der untere Knopf einen Gegenstand in den gezeigten Reiter.\nGold in der Hand, auf ein Feld gelegt, geht in die Gildenbank.\nDer obere Knopf auf einem Reiter: sein Name und sein Symbol, wenn dein Rang sie ändern darf.",
 		GUILD_TAB_EDIT_PAD = "Oberer Knopf: sein Name und sein Symbol, im Fenster des Spiels.",
+		CARD_SPLIT = "Stapel teilen",
+		CARD_SPLIT_ASK = "Wie viele nehmen (1 bis %d)?",
+		CARD_SPLIT_HAND = "Sie sind in deiner Hand: der obere Knopf auf einem leeren Feld legt sie ab.",
 }

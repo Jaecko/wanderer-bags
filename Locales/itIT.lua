@@ -276,4 +276,7 @@ ns.LOCALES.itIT = {
 		QUEST_USE_DESC = "Su ogni oggetto di missione: «?» per una missione del tuo diario, «!» per una missione non ancora accettata, una spunta verde e un'icona grigia quando le sue missioni sono alle spalle, raccolte in «Missioni concluse». Il nome della missione è nella descrizione dell'oggetto. Le missioni future e concluse richiedono Wanderer Quests. Nulla viene mai venduto o distrutto al posto tuo.",
 		GUILD_HELP_PAD = "Il pulsante in basso mette un oggetto nelle tue borse, quello in alto lo prende in mano. Un oggetto in mano si posa con il pulsante in basso. Nelle tue borse, il pulsante in basso mette un oggetto nella scheda mostrata.\nL'oro in mano, lasciato su una casella, va nella banca di gilda.\nIl pulsante in alto su una scheda: il suo nome e la sua icona, quando il tuo grado può cambiarli.",
 		GUILD_TAB_EDIT_PAD = "Pulsante in alto: il suo nome e la sua icona, nella finestra del gioco.",
+		CARD_SPLIT = "Dividi la pila",
+		CARD_SPLIT_ASK = "Quanti prenderne (da 1 a %d)?",
+		CARD_SPLIT_HAND = "Sono nella tua mano: il pulsante in alto su una casella vuota li posa.",
 }

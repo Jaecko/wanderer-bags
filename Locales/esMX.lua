@@ -276,4 +276,7 @@ ns.LOCALES.esES = {
 		QUEST_USE_DESC = "En cada objeto de misión: «?» para una misión de tu registro, «!» para una misión aún no aceptada, una marca verde y un icono gris cuando sus misiones ya están superadas, reunidas en «Misiones terminadas». El nombre de la misión está en la descripción del objeto. Las misiones futuras y terminadas necesitan Wanderer Quests. Nunca se vende ni se destruye nada por ti.",
 		GUILD_HELP_PAD = "El botón inferior pone un objeto en tus bolsas, el superior lo toma en la mano. Un objeto en la mano se deja con el botón inferior. En tus bolsas, el botón inferior pone un objeto en la pestaña mostrada.\nEl oro en la mano, soltado en una casilla, va al banco de hermandad.\nEl botón superior en una pestaña: su nombre y su icono, cuando tu rango puede cambiarlos.",
 		GUILD_TAB_EDIT_PAD = "Botón superior: su nombre y su icono, en la ventana del juego.",
+		CARD_SPLIT = "Dividir la pila",
+		CARD_SPLIT_ASK = "¿Cuántos tomar (1 a %d)?",
+		CARD_SPLIT_HAND = "Están en tu mano: el botón superior en una casilla vacía los deja.",
 }
