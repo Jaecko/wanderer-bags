@@ -21,11 +21,25 @@ local Fold = U and U.Fold or string.lower
 local SLOTS = 98 -- a tab's squares
 local PER_GROUP, ROWS = 14, 7 -- the game draws them in seven groups of two columns of seven
 local GAP, GROUP_GAP = 4, 10
-local TAB_WIDTH, TAB_HEIGHT = 176, 32
+local TAB_WIDTH, TAB_HEIGHT = 240, 32 -- the tabs' rail at most, a row at most
+local RAIL_LEAST, RAIL_FIRST, ROW_LEAST = 170, 176, 30
+local ROW_MOST = 56
+local HOME_ROOM = 30 + 7 * 36 + 6 * 4 + 12 -- the pages' room at the first size
+local SQUARE_LEAST, SQUARE_MOST = 26, 64
+local TOP_ROOM = 104 -- from the heading's margin to where the pages begin
 local FOOT = 34
 -- (the game look: the heading in the game's bar, the chips on the cog's line, all under them that much higher)
 local GAME_LIFT = 50
 local function GameLook() return W.Skin.GameWindows and W.Skin.GameWindows() end
+-- How much taller the lines of these fonts stand than at the game's own size (the size of words chosen in Wanderer).
+local function Grown(...)
+	local Skin, grown = W.Skin, 0
+	for _, name in ipairs({ ... }) do grown = grown + Skin.LineHeight(Skin.FontFor(name)) - Skin.LineHeight(name) end
+	return grown
+end
+-- The heading's two lines (not in the game's look, which puts the title in its bar) and a tab's two, taller with the words.
+local function HeadGrown() return GameLook() and 0 or Grown("GameTooltipTextSmall", "GameFontNormalLarge") end
+local function RowLeast() return ROW_LEAST + Grown("GameFontNormal", "GameTooltipTextSmall") end
 local LOG_ROW = 20
 local DRAW_DELAY = 0.05
 
@@ -63,7 +77,7 @@ local buying = false
 local answered = {} -- tab -> the game has told its items (and the withdrawals left) since the visit began
 local heldFromGuild = false -- the item in hand was taken from the guild bank (a move inside it, not a deposit)
 local squares, rows, logRows = {}, {}, {}
-local laidSize -- the squares' size laid out last
+local laidKey -- the squares' size and gaps laid out last
 local drawSoon
 
 local function Settings() return ns.Settings() end
@@ -311,9 +325,16 @@ local function Square(parent, slot)
 	return square
 end
 
--- The squares placed as the game places them: seven groups of two columns of seven, a little apart.
-local function LaySquares(size)
-	laidSize = size
+-- The squares placed as the game places them: seven groups of two columns of seven, a little apart. They grow and
+-- shrink with the room; what the biggest squares leave over widens the gaps a little, no more.
+local function LaySquares(roomWidth, roomHeight)
+	local size = math.floor(math.min((roomWidth - 6 * GROUP_GAP - 7 * GAP) / (PER_GROUP), (roomHeight - (ROWS - 1) * GAP) / ROWS))
+	size = W.Skin.Within(size, SQUARE_LEAST, SQUARE_MOST)
+	local rowGap = GAP + W.Skin.Within(math.floor((roomHeight - ROWS * size - (ROWS - 1) * GAP) / (ROWS - 1)), 0, 8)
+	local groupGap = GROUP_GAP + W.Skin.Within(math.floor((roomWidth - 7 * (size * 2 + GAP) - 6 * GROUP_GAP) / 6), 0, 24)
+	local key = size .. ":" .. rowGap .. ":" .. groupGap
+	if key == laidKey then return end
+	laidKey = key
 	local grid = window.grid
 	for slot = 1, SLOTS do
 		local square = squares[slot]
@@ -321,12 +342,9 @@ local function LaySquares(size)
 		local column, row = math.floor(index / ROWS), index % ROWS
 		square:SetSize(size, size)
 		square:ClearAllPoints()
-		square:SetPoint("TOPLEFT", grid, "TOPLEFT", group * (size * 2 + GAP + GROUP_GAP) + column * (size + GAP), -row * (size + GAP))
+		square:SetPoint("TOPLEFT", grid, "TOPLEFT", group * (size * 2 + GAP + groupGap) + column * (size + GAP), -row * (size + rowGap))
 	end
-	local width = 7 * (size * 2 + GAP) + 6 * GROUP_GAP
-	local height = ROWS * size + (ROWS - 1) * GAP
-	grid:SetSize(width, height)
-	return width, height
+	grid:SetSize(7 * (size * 2 + GAP) + 6 * groupGap, ROWS * size + (ROWS - 1) * rowGap)
 end
 
 local function PaintSquare(square, item, query, settings)
@@ -443,10 +461,10 @@ end
 local function DrawLog(list)
 	local log = window.log
 	log.lines = list
-	local shown = #logRows
+	local shown = log.count or #logRows
 	log.offset = math.max(0, math.min(log.offset or 0, #list - shown))
 	for index, row in ipairs(logRows) do
-		local line = list[index + log.offset]
+		local line = index <= shown and list[index + log.offset] or nil
 		row:SetShown(line ~= nil)
 		if line then
 			row.text:SetText(line.text)
@@ -456,6 +474,21 @@ local function DrawLog(list)
 	end
 	log.empty:SetShown(not list[1])
 	log.bar:Set(#list, shown, log.offset)
+end
+
+-- As many lines as the page is tall (made as they are needed, drawn again when their number changes).
+local function LayLog(roomHeight)
+	local log = window.log
+	local count = math.max(1, math.floor(roomHeight / LOG_ROW))
+	if count == log.count then return end
+	log.count = count
+	for index = #logRows + 1, count do
+		local row = LogRow(log)
+		row:SetPoint("TOPLEFT", log, "TOPLEFT", 0, -(index - 1) * LOG_ROW)
+		row:SetPoint("RIGHT", log, "RIGHT", -(W.Skin.SCROLL_WIDTH or 10) - 4, 0)
+		logRows[index] = row
+	end
+	if log:IsShown() then DrawLog(log.lines or {}) end
 end
 
 -- The window ---------------------------------------------------------------------------------------------------
@@ -473,7 +506,6 @@ local function TabRow(index)
 	if row then return row end
 	local Skin = W.Skin
 	row = CreateFrame("Button", nil, window)
-	row:SetSize(TAB_WIDTH, TAB_HEIGHT)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row.chosen = row:CreateTexture(nil, "BACKGROUND")
 	row.chosen:SetAllPoints()
@@ -485,15 +517,14 @@ local function TabRow(index)
 	row.icon = Skin.Icon(row, TAB_HEIGHT - 8)
 	row.icon:SetPoint("LEFT", row, "LEFT", 4, 0)
 	row.name = Skin.Text(row, "GameFontNormal", "text")
-	row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, -1)
-	row.name:SetPoint("RIGHT", row, "RIGHT", -30, 0)
+	row.name:SetPoint("BOTTOMLEFT", row, "LEFT", 36, 1)
+	row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -30, 1)
 	row.name:SetJustifyH("LEFT")
 	if row.name.SetWordWrap then row.name:SetWordWrap(false) end
 	row.access = Skin.Text(row, "GameTooltipTextSmall", "muted")
-	row.access:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 1)
+	row.access:SetPoint("TOPLEFT", row, "LEFT", 36, -1)
 	row.found = Skin.Chip(row)
 	row.found:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-	row:SetPoint("TOPLEFT", window, "TOPLEFT", window.margin, window.bodyTop - (index - 1) * (TAB_HEIGHT + 2))
 	row:SetScript("OnClick", function(self, mouse)
 		if self.buy then
 			SaveText()
@@ -510,6 +541,27 @@ local function TabRow(index)
 	return row
 end
 
+-- The rows in the rail, each as tall as the room allows (a guild with all its tabs and one to buy fits the least).
+local function PlaceRows(count)
+	local margin, top = window.margin, window.top
+	local room = (window:GetHeight() or 0) - top - margin - FOOT
+	local least = RowLeast()
+	-- (as tall as the pages' room has grown from the first size, as far as every row still fits)
+	local wanted = math.floor(TAB_HEIGHT * room / HOME_ROOM)
+	local tall = W.Skin.Within(math.min(wanted, math.floor(room / math.max(count, 1)) - 2), least, math.max(least, ROW_MOST))
+	local wide = window.rail or TAB_WIDTH
+	local icon = W.Skin.Within(tall - 12, 22, 32)
+	for index, row in ipairs(rows) do
+		row:SetSize(wide, tall)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -(top + (index - 1) * (tall + 2)))
+		row.icon:SetSize(icon, icon)
+		-- (the two lines of words side by side with the icon, level with the row's middle)
+		row.name:SetPoint("BOTTOMLEFT", row, "LEFT", icon + 12, 1)
+		row.access:SetPoint("TOPLEFT", row, "LEFT", icon + 12, -1)
+	end
+end
+
 local function PaintRows(current, query)
 	local count = NumTabs()
 	local editable = Clean(Call("CanEditGuildBankTabInfo")) and true or false
@@ -523,6 +575,7 @@ local function PaintRows(current, query)
 		row.editable = editable and info.view
 		row.padRight = row.editable or nil
 		row.icon:Set(info.icon or "Interface\\Icons\\INV_Misc_QuestionMark", nil)
+		row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -30, 1)
 		row.name:SetText(info.name)
 		row.access:SetText(words)
 		local chosen = not buying and tab == current and page ~= "money"
@@ -546,6 +599,7 @@ local function PaintRows(current, query)
 		local row = TabRow(index)
 		row.tab, row.buy, row.editable, row.padRight = count + 1, true, false, nil
 		row.icon:Set("Interface\\GuildBankFrame\\UI-GuildBankFrame-NewTab", nil)
+		row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -4, 1)
 		row.name:SetText(L.GUILD_BUY_ROW)
 		row.name:SetTextColor(W.Skin.RGB(buying and "gold" or "text"))
 		row.access:SetText("")
@@ -559,6 +613,8 @@ local function PaintRows(current, query)
 		buying = false
 	end
 	for extra = index + 1, #rows do rows[extra]:Hide() end
+	window.rowCount = index
+	PlaceRows(index)
 end
 
 -- The foot: the guild's gold, what you may take of it today, deposit and withdraw (the game's own questions).
@@ -649,6 +705,32 @@ local function PaintInfo(tab)
 	end
 end
 
+-- The window's sizes: its first (the squares' size from the bags' settings), its least and its greatest. The squares
+-- take what room there is between them; the tabs' rail, the pages and the foot go with the window.
+local function Margin() return W.Skin.Margin() + 10 end
+local function Top() return Margin() + TOP_ROOM - (GameLook() and GAME_LIFT or 0) + HeadGrown() end
+local function SizeFor(size)
+	local margin = Margin()
+	return margin * 2 + RAIL_FIRST + 16 + 7 * (size * 2 + GAP) + 6 * GROUP_GAP,
+		Top() + 30 + ROWS * size + (ROWS - 1) * GAP + 12 + FOOT + margin
+end
+local function Bounds()
+	local margin, top = Margin(), Top()
+	local _, least = SizeFor(SQUARE_LEAST)
+	local most, mostHeight = SizeFor(SQUARE_MOST)
+	return { margin * 2 + RAIL_LEAST + 16 + 7 * (SQUARE_LEAST * 2 + GAP) + 6 * GROUP_GAP,
+		-- (the rail holds every tab and the one to buy, at its least)
+		math.max(least, top + MaxTabs() * (RowLeast() + 2) + FOOT + margin), most, mostHeight + 30 }
+end
+local function HomeSize(size)
+	local width, height = SizeFor(size)
+	return width, math.max(height, Bounds()[2])
+end
+local function SquareSize()
+	local settings = Settings()
+	return W.Skin.Within(settings and settings.iconSize or 36, SQUARE_LEAST, SQUARE_MOST)
+end
+
 local function ShowPage(name)
 	for key, frame in pairs(window.pages) do frame:SetShown(key == name) end
 end
@@ -657,6 +739,13 @@ function ns.GuildDraw()
 	if not (window and window:IsShown()) then return end
 	local settings = Settings()
 	if not settings then return end
+	-- (the squares' size chosen in the settings: the window takes the size that suits it, as it did)
+	local size = SquareSize()
+	if size ~= window.sizedFor then
+		window.sizedFor = size
+		window:SetSize(HomeSize(size))
+		window:SetScale(W.Skin.FitScale(window))
+	end
 	local title = Clean(Safe(GetGuildInfo, "player"))
 	window.title:SetText(title or L.GUILD_BANK)
 	local count = NumTabs()
@@ -713,8 +802,6 @@ function ns.GuildDraw()
 		PaintInfo(current)
 	else
 		ShowPage("items")
-		local size = settings.iconSize or 36
-		if size ~= laidSize then LaySquares(size) end
 		for slot = 1, SLOTS do PaintSquare(squares[slot], ReadItem(current, slot), query, settings) end
 	end
 	if message then
@@ -731,32 +818,37 @@ function ns.GuildPage(name)
 	ns.GuildDraw()
 end
 
--- The window's size: the tabs' column and the squares (their size from the bags' settings).
-local function Size()
-	local settings = Settings()
-	local width, height = LaySquares(settings and settings.iconSize or 36)
-	local margin = window.margin
-	window:SetSize(margin * 2 + TAB_WIDTH + 16 + width, -window.bodyTop + 30 + height + 12 + FOOT + margin)
+-- The pages and the rail, the squares and the log lines, for the size the window has.
+local function Layout(self, width, height)
+	local margin = self.margin
+	-- (words chosen bigger: the heading takes more, the rule and the pages under it go down)
+	local now = Top()
+	if now ~= self.top then
+		self.top = now
+		self.rule:ClearAllPoints()
+		self.rule:SetPoint("TOPLEFT", self, "TOPLEFT", margin, -(now - 12))
+		self.rule:SetPoint("RIGHT", self, "RIGHT", -margin, 0)
+	end
+	local top = self.top
+	local rail = W.Skin.Within(math.floor(width * 0.2), RAIL_LEAST, TAB_WIDTH)
+	self.rail = rail
+	for _, frame in pairs(self.pages) do
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", self, "TOPLEFT", margin + rail + 16, -top)
+		frame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -margin, margin + FOOT)
+	end
+	local room = height - top - margin - FOOT
+	PlaceRows(self.rowCount or 0)
+	LaySquares(width - margin * 2 - rail - 16, room - 30 - 12)
+	LayLog(room)
 end
 
-local function Create()
+local function Build(self)
 	local Skin = W.Skin
-	window = Skin.CreateWindow("WandererBagsGuildBank", "MEDIUM")
-	-- No sound of its own: it opens and closes with the vault, whose own window (kept open, aside) plays the game's.
-	window.wandererSounds = true
-	Skin.Dress(window, { "TOPLEFT", UIParent, "TOPLEFT", 40, -120 }, "WandererBagsGuildBankPos")
-	local _, title, margin = Skin.Header(window, L.GUILD_BANK, L.GUILD_BANK, { margin = 10, settings = "ext:bags" }, "GameFontNormalLarge")
-	window.title, window.margin = title, margin
+	window = self
+	local margin, title, help = self.margin, self.title, self.help
 	local game = GameLook()
-	local lift = game and GAME_LIFT or 0
-	window.bodyTop = -(margin + 104) + lift
-	local help = Skin.Help and Skin.Help(window, L.GUILD_HELP, "HEADING")
-	-- (with a controller: its buttons instead of the mouse's)
-	if help then
-		help:HookScript("OnEnter", function(frame)
-			if U.UsingPad and U.UsingPad() then Skin.ShowTip(frame, L.GUILD_HELP_PAD, "ANCHOR_BOTTOM") end
-		end)
-	end
+	self.top = Top()
 	-- The game's own window, on the right (the "?", the cog and the cross after it).
 	window.game = Skin.SmallButton(window, Skin.GlyphText("move", "label") .. " " .. L.GUILD_GAME, function()
 		ns.GuildUseGame(true)
@@ -769,16 +861,15 @@ local function Create()
 	else window.chips.access:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10) end
 	-- The pages, over a thin rule.
 	local rule = Skin.Rule(window)
-	rule:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -(margin + 92) + lift)
+	rule:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -(self.top - 12))
 	rule:SetPoint("RIGHT", window, "RIGHT", -margin, 0)
+	self.rule = rule
 	window.tabs = Skin.Tabs(window, { { "items", L.GUILD_PAGE_ITEMS }, { "log", L.GUILD_PAGE_LOG }, { "money", L.GUILD_PAGE_MONEY },
 		{ "info", L.GUILD_PAGE_INFO } }, function(name) ns.GuildPage(name) end)
 	window.tabs:SetPoint("BOTTOMLEFT", rule, "TOPLEFT", 0, 0)
 	window.pages = {}
 	local function Page(name)
 		local frame = CreateFrame("Frame", nil, window)
-		frame:SetPoint("TOPLEFT", window, "TOPLEFT", margin + TAB_WIDTH + 16, window.bodyTop)
-		frame:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin + FOOT)
 		frame:Hide()
 		window.pages[name] = frame
 		return frame
@@ -804,13 +895,6 @@ local function Create()
 	local log = Page("log")
 	window.log = log
 	log.offset = 0
-	local shown = math.floor((ROWS * 40) / LOG_ROW)
-	for index = 1, shown do
-		local row = LogRow(log)
-		row:SetPoint("TOPLEFT", log, "TOPLEFT", 0, -(index - 1) * LOG_ROW)
-		row:SetPoint("RIGHT", log, "RIGHT", -(Skin.SCROLL_WIDTH or 10) - 4, 0)
-		logRows[index] = row
-	end
 	log.bar = Skin.ScrollBar(log, function(offset)
 		log.offset = offset
 		DrawLog(log.lines or {})
@@ -902,8 +986,8 @@ local function Create()
 	local footRule = Skin.Rule(window, false, 0.14)
 	footRule:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + FOOT - 6)
 	footRule:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin + FOOT - 6)
-	window.withdraw = Skin.SmallButton(window, L.GUILD_WITHDRAW, function() ns.GuildWithdraw() end, function(self)
-		return self.allowed and L.GUILD_WITHDRAW_DESC or L.GUILD_WITHDRAW_NO
+	window.withdraw = Skin.SmallButton(window, L.GUILD_WITHDRAW, function() ns.GuildWithdraw() end, function(button)
+		return button.allowed and L.GUILD_WITHDRAW_DESC or L.GUILD_WITHDRAW_NO
 	end, 22)
 	window.withdraw:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin - 2)
 	window.deposit = Skin.SmallButton(window, L.GUILD_DEPOSIT, function() ns.GuildDeposit() end, L.GUILD_DEPOSIT_DESC, 22)
@@ -913,14 +997,23 @@ local function Create()
 	window.mayTake = Skin.Text(window, "GameTooltipTextSmall", "muted")
 	window.mayTake:SetPoint("LEFT", window.money, "RIGHT", 16, 0)
 	window.mayTake:SetPoint("RIGHT", window.deposit, "LEFT", -12, 0)
-	if window.mayTake.SetWordWrap then window.mayTake:SetWordWrap(false) end
+	if window.mayTake.SetWordWrap then window.mayTake:SetWordWrap(true) end
 	window.mayTake:SetJustifyH("LEFT")
-	Size()
-	window:HookScript("OnShow", function(self)
-		Size()
-		self:SetScale(Skin.FitScale(self))
-		ns.GuildDraw()
-	end)
+end
+
+local function Create()
+	local Skin = W.Skin
+	local size = SquareSize()
+	local width, height = HomeSize(size)
+	local bounds = Bounds()
+	-- (no sound of its own: it opens and closes with the vault, whose own window, kept open aside, plays the game's)
+	window = Skin.Window({ name = "WandererBagsGuildBank", title = L.GUILD_BANK, kicker = L.GUILD_BANK, titleFont = "GameFontNormalLarge", margin = 10,
+		settings = "ext:bags", help = L.GUILD_HELP, helpPad = L.GUILD_HELP_PAD, point = { "TOPLEFT", UIParent, "TOPLEFT", 40, -120 },
+		save = "WandererBagsGuildBankPos", sounds = false, key = "guildBank", width = width, height = height,
+		minWidth = bounds[1], minHeight = bounds[2], maxWidth = bounds[3], maxHeight = bounds[4],
+		Build = Build, Layout = Layout, Refresh = function() ns.GuildDraw() end })
+	window.sizedFor = size
+	window:HookScript("OnShow", function() ns.GuildDraw() end)
 	-- Closed by hand (its cross, Escape): the visit ends with it, as the game's window does.
 	window:HookScript("OnHide", function(self)
 		if switching or self:IsShown() or not atBank or mode ~= "wanderer" then return end

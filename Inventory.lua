@@ -25,7 +25,11 @@ local HEADER_HEIGHT = 20
 local HEADER_ROOM = HEADER_HEIGHT + 4 -- a section's title and the gap under it
 local TOP_ROOM = 64 -- heading, search
 local GAME_TOP_ROOM = 62 -- (the game look: the title in the bar; the buttons on a line of their own, the search under them)
-local function TopRoom() return (W.Skin.GameWindows and W.Skin.GameWindows()) and GAME_TOP_ROOM or TOP_ROOM end
+-- (larger words: the heading as much taller)
+local function TopRoom()
+	if W.Skin.GameWindows and W.Skin.GameWindows() then return GAME_TOP_ROOM end
+	return TOP_ROOM + math.ceil(20 * (math.max(1, W.Skin.TextScale()) - 1))
+end
 local GAME_ROW = 28 -- (the game look: the buttons' line)
 local BOTTOM_ROOM = 28 -- the footer strip: sorting, arrangement, free slots, gold
 local MIN_COLUMNS, MAX_COLUMNS = 6, 16 -- (as the option's slider)
@@ -481,73 +485,18 @@ local function Heading(window, title, settings)
 end
 
 -- A question with a box under its words (the sale's "sell them too"): words(on) drawn again as the box changes,
--- accept(on) on yes; no, Escape or the cross let it go. Wanderer's own question from its API 21 (its box), else
--- one made here of Wanderer's pieces.
-local boxAsk
+-- accept(on) on yes; no, Escape or the cross let it go. Wanderer's own question (its box, API 21).
 function ns.AskWithBox(words, label, accept)
-	if (W.API or 1) >= 21 then
-		local on = false
-		local check
-		local function Yes() accept(on) end
-		check = { label = label, get = function() return on end, set = function(value)
-			on = value and true or false
-			-- (asked again in its place, the same box: the words follow it)
-			W.Skin.Ask(words(on), Yes, { check = check })
-		end }
-		return W.Skin.Ask(words(false), Yes, { check = check })
-	end
-	local frame = boxAsk
-	if not frame then
-		frame = W.Skin.CreateWindow("WandererBagsAsk", "DIALOG")
-		if W.Skin.PadWindow then W.Skin.PadWindow(frame) end
-		frame:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
-		frame:EnableMouse(true)
-		frame.words = W.Skin.Text(frame, "GameTooltipText", "text")
-		frame.words:SetJustifyH("CENTER")
-		frame.words:SetWidth(340)
-		frame.words:SetSpacing(2)
-		frame.check = W.Skin.Check(frame, "", function() return frame.on end, function(on)
-			frame.on = on and true or false
-			frame.Draw()
-		end)
-		local function Answer(yes)
-			local run, on = frame.accept, frame.on
-			frame.accept = nil
-			frame:Hide()
-			if yes and run then run(on) end
-		end
-		frame.yes = W.Skin.Button(frame, YES or "Yes", function() Answer(true) end, "main", 110)
-		frame.no = W.Skin.Button(frame, NO or "No", function() Answer(false) end, nil, 110)
-		frame.no:SetHeight(36)
-		W.Skin.CloseButton(frame, function() Answer(false) end)
-		if UISpecialFrames then table.insert(UISpecialFrames, "WandererBagsAsk") end
-		frame:HookScript("OnShow", function(self) self:SetScale(W.Skin.FitScale(self)) end)
-		frame:HookScript("OnHide", function(self) self.accept = nil end)
-		function frame.Draw()
-			local margin = W.Skin.Margin() + 10
-			frame.words:SetText(frame.wordsOf(frame.on))
-			local height = U.Measure(frame.words, "GetStringHeight", 14)
-			frame:SetSize(340 + margin * 2, margin + height + 12 + 18 + 14 + 36 + margin)
-			frame.words:ClearAllPoints()
-			frame.words:SetPoint("TOP", frame, "TOP", 0, -margin)
-			frame.check:ClearAllPoints()
-			frame.check:SetPoint("TOP", frame.words, "BOTTOM", 0, -12)
-			frame.check:Refresh()
-			frame.yes:ClearAllPoints()
-			frame.no:ClearAllPoints()
-			frame.yes:SetPoint("TOPRIGHT", frame.check, "BOTTOM", -6, -14)
-			frame.no:SetPoint("TOPLEFT", frame.check, "BOTTOM", 6, -14)
-			W.Skin.Get(frame):Layout()
-		end
-		boxAsk = frame
-	end
-	frame.wordsOf, frame.accept, frame.on = words, accept, false
-	frame.check:SetLabel(label)
-	frame.Draw()
-	if frame:IsShown() then if frame.Raise then frame:Raise() end else frame:Show() end
-	return frame
+	local on = false
+	local check
+	local function Yes() accept(on) end
+	check = { label = label, get = function() return on end, set = function(value)
+		on = value and true or false
+		-- (asked again in its place, the same box: the words follow it)
+		W.Skin.Ask(words(on), Yes, { check = check })
+	end }
+	return W.Skin.Ask(words(false), Yes, { check = check })
 end
-function ns.BoxAsk() return boxAsk end -- (tests)
 
 function ns.NewInventory(spec)
 	local self = {}
