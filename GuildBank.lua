@@ -6,7 +6,7 @@ local L = ns.L
 -- closed to you greyed, a tab to buy for the guild master); on the right the pages of the game's own window: the
 -- items of the tab shown (laid out as the game lays them, the guild arranges them so; the search of the bags), the
 -- item log, the gold log, the tab's text. At the foot the guild's gold, what you may still take of it today, and
--- the game's own questions to deposit or withdraw gold.
+-- three boxes (gold, silver, copper) to deposit or withdraw gold.
 -- A click takes an item in hand, a right click puts it in your bags, a right click in your bags puts it in the tab
 -- shown: the game's own moves, its own refusals; what your rank would be refused is not offered (said instead).
 -- The game's window stays open out of sight (the game needs it to keep the vault open); a link shows it, a link
@@ -617,7 +617,7 @@ local function PaintRows(current, query)
 	PlaceRows(index)
 end
 
--- The foot: the guild's gold, what you may take of it today, deposit and withdraw (the game's own questions).
+-- The foot: the guild's gold, what you may take of it today, deposit and withdraw (how much: GoldOpen).
 local function WithdrawLimit()
 	local limit = Clean(Call("GetGuildBankWithdrawMoney")) or 0
 	if limit < 0 then return nil end
@@ -636,6 +636,7 @@ ns.GuildCanWithdraw = CanWithdraw
 
 local function PaintFoot()
 	local money = Clean(Call("GetGuildBankMoney")) or 0
+	if ns.GuildGoldPaint then ns.GuildGoldPaint() end
 	window.money:SetText(L.GUILD_MONEY:format(U.Coins(money)))
 	local limit = WithdrawLimit()
 	if not Clean(Call("CanWithdrawGuildBankMoney")) then
@@ -650,19 +651,71 @@ local function PaintFoot()
 	window.withdraw:SetEnabled(can)
 end
 
--- One of the game's gold questions, the other one put away (a second click puts it away too).
-local function GoldQuestion(name, other)
-	Call("StaticPopup_Hide", other)
-	if Clean(Call("StaticPopup_Visible", name)) then
-		Call("StaticPopup_Hide", name)
-	else
-		Call("StaticPopup_Show", name)
-	end
+-- How much gold to deposit or withdraw: three boxes (gold, silver, copper) in the foot's place, the most you may
+-- give or take beside them. A second click on the same button, Cancel or the window closing put them away.
+local goldKind -- "deposit" or "withdraw" while the boxes are open
+local function GoldMost(kind)
+	if kind == "deposit" then return Clean(Call("GetMoney")) or 0 end
+	local limit = WithdrawLimit()
+	return limit or Clean(Call("GetGuildBankMoney")) or 0
 end
-function ns.GuildDeposit() GoldQuestion("GUILDBANK_DEPOSIT", "GUILDBANK_WITHDRAW") end
+
+local function GoldClose()
+	goldKind = nil
+	if not (window and window.gold) then return end
+	window.gold.money.input:ClearFocus()
+	window.gold:Hide()
+	for _, piece in ipairs({ window.money, window.mayTake, window.deposit, window.withdraw }) do piece:Show() end
+end
+ns.GuildGoldClose = GoldClose
+
+local function GoldPaint()
+	local gold = window.gold
+	local copper = gold.money:Get()
+	local most = GoldMost(goldKind)
+	gold.most:SetText(L.GUILD_GOLD_MOST:format(U.Coins(most)))
+	gold.most:SetTextColor(W.Skin.RGB(copper > most and "warn" or "muted"))
+	local ok = copper > 0 and copper <= most
+	gold.ok:SetEnabled(ok)
+	gold.ok.allowed = ok
+end
+
+ns.GuildGoldPaint = function() if goldKind then GoldPaint() end end
+
+local function GoldOpen(kind)
+	if goldKind == kind then return GoldClose() end
+	if not window then return end
+	goldKind = kind
+	local gold = window.gold
+	for _, piece in ipairs({ window.money, window.mayTake, window.deposit, window.withdraw }) do piece:Hide() end
+	gold.label:SetText(kind == "deposit" and L.GUILD_DEPOSIT_HOW or L.GUILD_WITHDRAW_HOW)
+	gold.ok:SetText(kind == "deposit" and L.GUILD_GOLD_PUT or L.GUILD_GOLD_TAKE)
+	gold.money:Set(0)
+	gold:Show()
+	GoldPaint()
+	gold.money.input:SetFocus()
+end
+
+local function GoldDo()
+	if not goldKind then return end
+	local copper = window.gold.money:Get()
+	local most = GoldMost(goldKind)
+	if copper <= 0 then return end
+	if copper > most then return Refuse(L.GUILD_GOLD_TOO_MUCH:format(U.Coins(most))) end
+	if goldKind == "deposit" then
+		Call("DepositGuildBankMoney", copper)
+	else
+		Call("WithdrawGuildBankMoney", copper)
+	end
+	GoldClose()
+end
+ns.GuildGoldDo = GoldDo
+
+function ns.GuildDeposit() GoldOpen("deposit") end
 function ns.GuildWithdraw()
+	if goldKind == "withdraw" then return GoldClose() end
 	if not CanWithdraw() then return Refuse(L.GUILD_WITHDRAW_NO) end
-	GoldQuestion("GUILDBANK_WITHDRAW", "GUILDBANK_DEPOSIT")
+	GoldOpen("withdraw")
 end
 
 -- The tab to buy: asked with its price, bought on yes.
@@ -999,6 +1052,29 @@ local function Build(self)
 	window.mayTake:SetPoint("RIGHT", window.deposit, "LEFT", -12, 0)
 	if window.mayTake.SetWordWrap then window.mayTake:SetWordWrap(true) end
 	window.mayTake:SetJustifyH("LEFT")
+	-- How much to deposit or withdraw (in the foot's place while it is asked).
+	local gold = CreateFrame("Frame", nil, window)
+	window.gold = gold
+	gold:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin - 2)
+	gold:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin - 2)
+	gold:SetHeight(24)
+	gold:Hide()
+	gold.label = Skin.Text(gold, "GameTooltipText", "text")
+	gold.label:SetPoint("LEFT", gold, "LEFT", 0, 0)
+	gold.money = Skin.Money(gold, function() GoldPaint() end, { width = 170, height = 22 })
+	gold.money:SetPoint("LEFT", gold.label, "RIGHT", 8, 0)
+	for _, box in ipairs({ gold.money.gold, gold.money.silver, gold.money.copper }) do
+		box:HookScript("OnEnterPressed", function() GoldDo() end)
+		box:HookScript("OnEscapePressed", function() GoldClose() end)
+	end
+	gold.cancel = Skin.SmallButton(gold, L.GUILD_GOLD_CANCEL, function() GoldClose() end, nil, 22)
+	gold.cancel:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
+	gold.ok = Skin.SmallButton(gold, L.GUILD_GOLD_PUT, function() GoldDo() end, nil, 22)
+	gold.ok:SetPoint("RIGHT", gold.cancel, "LEFT", -6, 0)
+	gold.most = Skin.Text(gold, "GameTooltipTextSmall", "muted")
+	gold.most:SetPoint("LEFT", gold.money, "RIGHT", 10, 0)
+	gold.most:SetPoint("RIGHT", gold.ok, "LEFT", -8, 0)
+	gold.most:SetJustifyH("LEFT")
 end
 
 local function Create()
@@ -1144,6 +1220,7 @@ local function Ended()
 	if not atBank then return end
 	atBank = false
 	Hear(false)
+	GoldClose()
 	if window and window:IsShown() then
 		switching = true
 		window:Hide()
