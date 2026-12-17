@@ -156,7 +156,7 @@ end
 ns.GuildTakeRefusal = TakeRefusal
 
 local function Refuse(words)
-	if UIErrorsFrame and UIErrorsFrame.AddMessage then UIErrorsFrame:AddMessage(words, 1, 0.1, 0.1) end
+	W.Toast(L.GUILD_BANK, words, { tone = "bad", kicker = L.TITLE, duration = 4, id = "guildbank-refuse" })
 end
 
 local function Cursor() return Safe(rawget(_G, "GetCursorInfo")) end
@@ -279,7 +279,7 @@ local function SquareClick(square, mouse)
 		local refusal = TakeRefusal(TabInfo(tab), true)
 		if refusal then return Refuse(refusal) end
 		Call("AutoStoreGuildBankItem", tab, square.slot)
-		if GameTooltip:IsOwned(square) then GameTooltip:Hide() end
+		W.Skin.HideTip(square)
 		return
 	end
 	PickOrDrop(square)
@@ -665,12 +665,12 @@ function ns.GuildWithdraw()
 	GoldQuestion("GUILDBANK_WITHDRAW", "GUILDBANK_DEPOSIT")
 end
 
--- The tab to buy: the game's own question, with its price.
+-- The tab to buy: asked with its price, bought on yes.
 function ns.GuildBuy()
 	if not Buyable() then return end
 	local cost = Clean(Call("GetGuildBankTabCost")) or 0
 	if (Clean(Call("GetGuildBankMoney")) or 0) < cost then return Refuse(L.GUILD_BUY_SHORT:format(U.Coins(cost - (Clean(Call("GetGuildBankMoney")) or 0)))) end
-	Call("StaticPopup_Show", "CONFIRM_BUY_GUILDBANK_TAB")
+	W.Skin.Ask(L.GUILD_BUY_TITLE .. "\n" .. L.GUILD_BUY_COST:format(U.Coins(cost)), function() Call("BuyGuildBankTab") end)
 end
 
 local function PaintBuy()

@@ -625,13 +625,13 @@ function ns.NewInventory(spec)
 				end
 				-- Kept, where it could be sold: the click is refused, and said why (at the auction house: kept, or an
 				-- outfit's piece).
-				if square.wandererGuarded and UIErrorsFrame then
+				if square.wandererGuarded then
 					local item = square.wandererItem
 					local mark, value = MarkOf(item and item.id)
 					local words = W.IsMerchantOpen() and (MarkWords(mark, value, "blocked")
 						or (item and ns.QuestNow(item.id) and L.QUEST_BLOCKED))
 						or (ns.Mark(item and item.id) == "keep" and PadWords("KEPT_BLOCKED") or L.OUTFIT_BLOCKED)
-					UIErrorsFrame:AddMessage(words or PadWords("KEPT_BLOCKED"), 1, 0.1, 0.1)
+					W.Toast(L.TITLE, words or PadWords("KEPT_BLOCKED"), { tone = "bad", duration = 4, id = "kept-blocked" })
 				end
 			end)
 			-- Kept: said in its tooltip, with how to free it.
@@ -1035,7 +1035,7 @@ function ns.NewInventory(spec)
 			if frame.gameHover then frame.ground:Hide() else frame.ground:SetColorTexture(1, 1, 1, 0) end
 			local label = W.Skin.COLORS.label
 			if not frame.gameSign then frame.chevron:SetVertexColor(label[1], label[2], label[3]) end
-			if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
+			W.Skin.HideTip(frame)
 		end)
 		W.Skin.Tooltip(header.more, function() return PadWords("SECTION_TIP") end, "ANCHOR_TOP")
 		headers[index] = header
