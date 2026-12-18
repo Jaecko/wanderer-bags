@@ -879,3 +879,28 @@ function ns.InitMarks()
 		return true
 	end)
 end
+
+-- Wanderer's verdict on items (API 35): what Bags knows of an item's use. A quest it serves (to come, or behind you),
+-- your own marks, an outfit's piece. (The quest of your log asking for it: Wanderer says it already.)
+function ns.Verdict(item)
+	local id = item.id
+	local reasons = {}
+	local function Add(keep, text, weight) reasons[#reasons + 1] = { keep = keep, text = text, weight = weight } end
+	if not ns.QuestNeed(id) then
+		local use = ns.QuestUse(id)
+		if use and use.state == "active" and use.quest then Add(true, L.VERDICT_QUEST_ACTIVE:format(use.quest), 90) end
+		if use and use.state == "later" then
+			Add(true, use.quest and (use.level and L.VERDICT_QUEST_LATER_LEVEL:format(use.quest, use.level) or L.VERDICT_QUEST_LATER:format(use.quest))
+				or L.VERDICT_QUEST_LATER_ANY, 70)
+		end
+		if use and use.state == "done" and use.quest then Add(false, L.VERDICT_QUEST_DONE:format(use.quest), 50) end
+	end
+	local mark = ns.Mark(id)
+	if mark == "keep" or ns.Placed(id) then Add(true, L.VERDICT_KEPT, 80) end
+	if mark == "auction" then Add(true, L.VERDICT_FOR_AUCTION, 50) end
+	if mark == "bank" then Add(true, L.VERDICT_FOR_BANK, 50) end
+	if mark == "junk" then Add(false, L.VERDICT_MARKED_JUNK, 30) end
+	local pieces = ns.InOutfit(id)
+	if pieces then Add(true, L.VERDICT_OUTFIT:format(table.concat(pieces, ", ")), 80) end
+	return reasons
+end

@@ -307,6 +307,8 @@ function ns.Init()
 			if type(toBank) == "table" then toBank.descPad = L.TO_BANK_DESC_PAD end
 		end,
 	})
+	-- (Wanderer's verdict on items: what Bags knows of their use)
+	if W.ItemVerdict then W.ItemVerdict(function(item) return W.Settings("bags") and ns.Verdict(item) or nil end, "bags") end
 	SLASH_WANDERERBAGS1 = "/wbags"
 	SlashCmdList.WANDERERBAGS = function()
 		if bags.IsShown() then return bags.Close() end

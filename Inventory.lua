@@ -822,6 +822,8 @@ function ns.NewInventory(spec)
 			if type(button.newitemglowAnim) == "table" and button.newitemglowAnim.Stop then button.newitemglowAnim:Stop() end
 		end
 		PaintQuest(button, item)
+		-- (an item new to WoW Forever: a blue ring inside its edge, Wanderer's own mark)
+		if W.Skin.FreshMark then W.Skin.FreshMark(button, item and item.id) end
 		if button.SetReadable then button:SetReadable(info and Clean(info.isReadable)) end
 		if type(button.JunkIcon) == "table" then button.JunkIcon:SetShown(item and settings.junk and item.group == "junk" or false) end
 		if type(button.UpgradeIcon) == "table" then

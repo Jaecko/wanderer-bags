@@ -288,6 +288,16 @@ local LOCALES = {
 		CARD_SPLIT = "Share the stack",
 		CARD_SPLIT_ASK = "How many to take (1 to %d)?",
 		CARD_SPLIT_HAND = "They are in your hand: the top button on an empty square puts them down.",
+		VERDICT_QUEST_ACTIVE = "for your quest %s",
+		VERDICT_QUEST_LATER = "for the quest %s, not taken yet",
+		VERDICT_QUEST_LATER_LEVEL = "for the quest %s, from level %d",
+		VERDICT_QUEST_LATER_ANY = "for a quest not taken yet",
+		VERDICT_QUEST_DONE = "its quest %s is behind you",
+		VERDICT_KEPT = "you marked it to keep",
+		VERDICT_FOR_AUCTION = "set aside for the auction house",
+		VERDICT_FOR_BANK = "set aside for the bank",
+		VERDICT_MARKED_JUNK = "you marked it as junk",
+		VERDICT_OUTFIT = "a piece of your outfit %s",
 	},
 }
 -- The client's language comes in its own file, loaded after this one (Locales/<code>.lua).
