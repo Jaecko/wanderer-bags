@@ -65,11 +65,6 @@ function ns.Carriers(id)
 	return list
 end
 
-local function ClassColoredName(name, class)
-	local r, g, b = U.ClassColor(class)
-	return r and U.Colorize(name, r, g, b) or name
-end
-
 -- How many: "12", "12 (bank 3)", "(bank 3)".
 local function Amount(bags, bank)
 	if bank > 0 and bags > 0 then return L.OTHERS_BOTH:format(bags, bank) end
@@ -110,7 +105,7 @@ function ns.CarriedElsewhere(query)
 					count = count + 1
 					if count <= MAX_FOUND then
 						local amount = Amount((kept.items or {})[id] or 0, (kept.bank or {})[id] or 0)
-						parts[#parts + 1] = ClassColoredName(who.name, who.class) .. ": " .. name .. " " .. amount
+						parts[#parts + 1] = U.ClassName(who.name, who.class, true) .. ": " .. name .. " " .. amount
 					end
 				end
 			end
@@ -128,7 +123,7 @@ local function Rows(id)
 	if not (settings and settings.enabled and settings.others) then return nil end
 	local rows = {}
 	for _, who in ipairs(ns.Carriers(id)) do
-		rows[#rows + 1] = { ClassColoredName(who.name, who.class), Amount(who.bags, who.bank) }
+		rows[#rows + 1] = { U.ClassName(who.name, who.class, true), Amount(who.bags, who.bank) }
 	end
 	return rows[1] and rows or nil
 end

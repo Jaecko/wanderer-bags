@@ -236,7 +236,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- An older Wanderer: said once, nothing taken.
-	if (W.API or 1) < 31 then return W.Print(L.NEEDS_WANDERER) end
+	if (W.API or 1) < 34 then return W.Print(L.NEEDS_WANDERER) end
 	-- (a weight, what you play, your talents changed: the green arrows judged again at once)
 	W.OnComparisonChanged(function() ns.RefreshAll() end)
 	W.RegisterExtension({
@@ -328,16 +328,9 @@ function ns.Init()
 	-- (your quest log only, not every unit's)
 	if events.RegisterUnitEvent then pcall(events.RegisterUnitEvent, events, "UNIT_QUEST_LOG_CHANGED", "player") end
 	-- An item the game has not told about yet: asked once; the windows drawn again when its data comes.
-	local askedItems, hearing = {}, false
-	function ns.AskItem(id)
-		if askedItems[id] ~= nil then return end
-		askedItems[id] = true
-		U.LoadItem(id)
-		if not hearing then
-			hearing = true
-			pcall(events.RegisterEvent, events, "GET_ITEM_INFO_RECEIVED")
-		end
-	end
+	-- (the kit's U.ItemLabel asks the game once and calls back when the data comes)
+	local function DrawSoon() for _, inventory in ipairs(ns.INVENTORIES) do inventory.Soon() end end
+	function ns.AskItem(id) U.ItemLabel(id, DrawSoon) end
 	-- The small events touch only what they change; the others draw the windows again.
 	local LIGHT = {
 		BAG_UPDATE_COOLDOWN = function(inventory) inventory.Cooldowns() end,
@@ -352,17 +345,6 @@ function ns.Init()
 			ns.auctionOpen = true
 			ns.SyncAuctionator()
 		elseif event == "AUCTION_HOUSE_CLOSED" then ns.auctionOpen = false end
-		if event == "GET_ITEM_INFO_RECEIVED" then
-			local id, success = ...
-			if not askedItems[id] then return end
-			if success == false then askedItems[id] = false else askedItems[id] = nil end
-			local pending = false
-			for _, state in pairs(askedItems) do if state then pending = true end end
-			if not pending then
-				hearing = false
-				pcall(events.UnregisterEvent, events, "GET_ITEM_INFO_RECEIVED")
-			end
-		end
 		if event == "BAG_UPDATE_DELAYED" then ns.NoteCarriedSoon() end
 		-- (the game counts a quest as done a moment after saying it: looked at again then)
 		if event == "QUEST_TURNED_IN" then C_Timer.After(1.5, ns.RefreshAll) end

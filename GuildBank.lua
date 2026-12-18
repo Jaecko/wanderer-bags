@@ -68,9 +68,8 @@ function ns.HasGuildBank()
 	return true
 end
 
-local window, reopen, placeGame
+local window, swap
 local atBank = false -- at the guild vault
-local mode = "wanderer" -- this visit: Wanderer's window ("wanderer") or the game's ("game")
 local switching = false -- Wanderer's window hidden to show the game's (the vault stays open)
 local page = "items" -- the page shown: items, log, money, info (buying: the tab to buy instead)
 local buying = false
@@ -903,9 +902,7 @@ local function Build(self)
 	local game = GameLook()
 	self.top = Top()
 	-- The game's own window, on the right (the "?", the cog and the cross after it).
-	window.game = Skin.SmallButton(window, Skin.GlyphText("move", "label") .. " " .. L.GUILD_GAME, function()
-		ns.GuildUseGame(true)
-	end, L.GUILD_GAME_DESC)
+	window.game = Skin.SwapButton(window, swap, L.GUILD_GAME_DESC)
 	-- (the game look: level with the "?" and the cog; the chips on that line, where the title was)
 	if game and help then window.game:SetPoint("RIGHT", help, "LEFT", -6, 0)
 	else window.game:SetPoint("TOPRIGHT", window, "TOPRIGHT", -(margin + 78), -margin + 2) end
@@ -1092,14 +1089,14 @@ local function Create()
 	window:HookScript("OnShow", function() ns.GuildDraw() end)
 	-- Closed by hand (its cross, Escape): the visit ends with it, as the game's window does.
 	window:HookScript("OnHide", function(self)
-		if switching or self:IsShown() or not atBank or mode ~= "wanderer" then return end
+		if switching or self:IsShown() or not atBank or not swap:Wanderer() then return end
 		Call("CloseGuildBankFrame")
 	end)
 end
 
 function ns.GuildWindow() return window end
 function ns.GuildAtBank() return atBank end
-function ns.GuildMode() return mode end
+function ns.GuildMode() return swap:Wanderer() and "wanderer" or "game" end
 
 local function Open()
 	if not window then Create() end
@@ -1108,15 +1105,17 @@ end
 
 -- The game's window ------------------------------------------------------------------------------------------
 
-local function PlaceGame() if placeGame then placeGame() end end
-
-local function HookGame()
+local function GameFrame()
 	local frame = rawget(_G, "GuildBankFrame")
-	if placeGame or type(frame) ~= "table" or not frame.HookScript then return end
-	-- Kept off-screen, not tucked: the game shows its vault then asks GuildBankFrame:IsVisible() and closes the vault when it is
-	-- not (Blizzard_GuildBankUI_Bootstrap, GuildBankFrame_Show).
-	placeGame = W.Skin.AsideGameWindow(frame, function() return atBank and mode == "wanderer" end)
-	-- (the game puts its window away when the vault is out of reach: the visit ends with it)
+	return type(frame) == "table" and frame or nil
+end
+
+-- (once: the game puts its window away when the vault is out of reach, the visit ends with it)
+local hooked = false
+local function HookGame()
+	local frame = GameFrame()
+	if hooked or not (frame and frame.HookScript) then return end
+	hooked = true
 	frame:HookScript("OnHide", function() if ns.GuildVisitEnded then ns.GuildVisitEnded() end end)
 end
 
@@ -1128,47 +1127,33 @@ local function SyncGame()
 	if frame.Update then Safe(frame.Update, frame) end
 end
 
--- The link above the game's window, back to Wanderer's.
-local function Reopen()
-	local frame = rawget(_G, "GuildBankFrame")
-	if reopen or type(frame) ~= "table" then return end
-	reopen = W.Skin.SmallButton(UIParent, W.Skin.GlyphText("chevron", "label") .. " " .. L.GUILD_BACK, function()
-		ns.GuildUseWanderer()
-	end, L.GUILD_BACK_DESC)
-	reopen:SetFrameStrata("HIGH")
-	reopen:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 4)
-	reopen:Hide()
-	if W.Skin.PadLone then W.Skin.PadLone(reopen) end
-end
-
-local function ShowReopen()
-	if reopen then reopen:SetShown(atBank and mode == "game" and ns.On()) end
-end
-
 -- The game's window, Wanderer's out of sight (the vault stays open). keep: the choice kept for the next visits.
-function ns.GuildUseGame(keep)
-	if keep then Choose(false) end
-	mode = "game"
-	if window and window:IsShown() then
-		switching = true
-		window:Hide()
-		switching = false
-	end
-	HookGame()
-	Reopen()
-	PlaceGame()
-	SyncGame()
-	ShowReopen()
-end
+function ns.GuildUseGame(keep) swap:UseGame(keep) end
 
 -- Wanderer's window, the game's out of sight; kept for the next visits.
 function ns.GuildUseWanderer()
-	Choose(true)
-	if not atBank then return end
-	mode = "wanderer"
-	ShowReopen()
-	PlaceGame()
-	Open()
+	swap:UseWanderer(true)
+end
+
+-- The swap, made at the start (the kit's: both windows, the link back above the game's, the button in ours).
+-- Kept off-screen, not tucked: the game shows its vault then asks GuildBankFrame:IsVisible() and closes the vault when it
+-- is not (Blizzard_GuildBankUI_Bootstrap, GuildBankFrame_Show).
+local function MakeSwap()
+	swap = W.Skin.Swap({
+		frame = GameFrame,
+		wanted = function() return atBank and Wanted() end,
+		choose = Choose,
+		link = L.GUILD_BACK, linkTip = L.GUILD_BACK_DESC,
+		onGame = function()
+			if window and window:IsShown() then
+				switching = true
+				window:Hide()
+				switching = false
+			end
+			SyncGame()
+		end,
+		onWanderer = function() if atBank then Open() end end,
+	})
 end
 
 -- A tab's name and icon: the game's own window on that tab, its editing open (this visit only).
@@ -1197,18 +1182,12 @@ local function Arrived()
 	if atBank or not ns.On() then return end
 	atBank, buying, page, heldFromGuild = true, false, "items", false
 	answered = {}
-	mode = Wanted() and "wanderer" or "game"
 	Hear(true)
-	-- The game's window comes with the vault: placed now if it is there, else a moment later (loaded on demand).
-	local function Place()
-		HookGame()
-		Reopen()
-		PlaceGame()
-		ShowReopen()
-	end
-	Place()
-	C_Timer.After(0, function() if atBank then Place() end end)
-	if mode == "wanderer" then
+	-- The game's window comes with the vault: placed now if it is there, else a moment later (loaded on demand, the swap).
+	HookGame()
+	swap:Start()
+	C_Timer.After(0, function() if atBank then HookGame() end end)
+	if swap:Wanderer() then
 		if window and window.search then window.search:SetText("") end
 		Open()
 		if ns.Bags and ns.Bags.Open then ns.Bags.Open() end
@@ -1226,8 +1205,7 @@ local function Ended()
 		window:Hide()
 		switching = false
 	end
-	PlaceGame()
-	if reopen then reopen:Hide() end
+	swap:End()
 	if ns.Bags and ns.Bags.Soon then ns.Bags.Soon() end
 end
 
@@ -1242,17 +1220,13 @@ end
 function ns.GuildRefresh()
 	if not atBank then return end
 	if not ns.On() then
-		if mode == "wanderer" then ns.GuildUseGame(false) end
-		ShowReopen()
+		if swap:Wanderer() then swap:GameOnce() end
 		return
 	end
-	if Wanted() and mode ~= "wanderer" then
-		mode = "wanderer"
-		ShowReopen()
-		PlaceGame()
-		Open()
-	elseif not Wanted() and mode == "wanderer" then
-		ns.GuildUseGame(false)
+	if Wanted() and not swap:Wanderer() then
+		swap:UseWanderer()
+	elseif not Wanted() and swap:Wanderer() then
+		swap:GameOnce()
 	else
 		ns.GuildDraw()
 	end
@@ -1266,6 +1240,7 @@ end
 function ns.InitGuildBank()
 	-- (a client without a guild bank: nothing heard, nothing said)
 	if not ns.HasGuildBank() then return end
+	MakeSwap()
 	drawSoon = U.Debounce(DRAW_DELAY, ns.GuildDraw)
 	-- Wanderer Bags' own refresh (a setting changed): this window follows.
 	local refreshAll = ns.RefreshAll
