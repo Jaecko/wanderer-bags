@@ -885,7 +885,7 @@ end
 function ns.Verdict(item)
 	local id = item.id
 	local reasons = {}
-	local function Add(keep, text, weight) reasons[#reasons + 1] = { keep = keep, text = text, weight = weight } end
+	local function Add(keep, text, weight, quiet) reasons[#reasons + 1] = { keep = keep, text = text, weight = weight, quiet = quiet } end
 	if not ns.QuestNeed(id) then
 		local use = ns.QuestUse(id)
 		if use and use.state == "active" and use.quest then Add(true, L.VERDICT_QUEST_ACTIVE:format(use.quest), 90) end
@@ -896,10 +896,11 @@ function ns.Verdict(item)
 		if use and use.state == "done" and use.quest then Add(false, L.VERDICT_QUEST_DONE:format(use.quest), 50) end
 	end
 	local mark = ns.Mark(id)
-	if mark == "keep" or ns.Placed(id) then Add(true, L.VERDICT_KEPT, 80) end
-	if mark == "auction" then Add(true, L.VERDICT_FOR_AUCTION, 50) end
-	if mark == "bank" then Add(true, L.VERDICT_FOR_BANK, 50) end
-	if mark == "junk" then Add(false, L.VERDICT_MARKED_JUNK, 30) end
+	-- (your marks: written in the bags' tooltip with how to take them off, they count without being said twice)
+	if mark == "keep" or ns.Placed(id) then Add(true, L.VERDICT_KEPT, 80, true) end
+	if mark == "auction" then Add(true, L.VERDICT_FOR_AUCTION, 50, true) end
+	if mark == "bank" then Add(true, L.VERDICT_FOR_BANK, 50, true) end
+	if mark == "junk" then Add(false, L.VERDICT_MARKED_JUNK, 30, true) end
 	local pieces = ns.InOutfit(id)
 	if pieces then Add(true, L.VERDICT_OUTFIT:format(table.concat(pieces, ", ")), 80) end
 	return reasons

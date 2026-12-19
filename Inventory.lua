@@ -572,8 +572,11 @@ function ns.NewInventory(spec)
 	local function AddWords(square)
 		local item = square.wandererItem
 		if not item then return end
-		local need = ns.QuestNeed(item.id)
-		local outfit = ns.InOutfit(item.id)
+		-- (Wanderer's verdict shown: the quest and the outfit are said there, every fact once; your mark stays here,
+		-- with how to take it off)
+		local verdict = W.ItemVerdictShown and W.ItemVerdictShown()
+		local need = not verdict and ns.QuestNeed(item.id)
+		local outfit = not verdict and ns.InOutfit(item.id)
 		local lines = {}
 		local mark, value = MarkOf(item.id)
 		lines[#lines + 1] = MarkWords(mark, value, "tip")
@@ -583,9 +586,9 @@ function ns.NewInventory(spec)
 			-- (your mark and the quest's, both said)
 			local words = lines[1] and L.QUEST_ALSO_TIP or L.QUEST_NEED_TIP
 			lines[#lines + 1] = words:format(need.quest, need.have, need.need)
-		elseif item.useTold then
+		elseif not verdict and item.useTold then
 			lines[#lines + 1] = ns.QuestUseWords(item.use)
-		elseif item.kind ~= "quest" and ns.Settings() and ns.Settings().questUse ~= false then
+		elseif not verdict and item.kind ~= "quest" and ns.Settings() and ns.Settings().questUse ~= false then
 			-- (an ordinary item used for a quest of your log; one a quest to come asks for: said here alone; not those asked again and again, cloth to give)
 			local use = ns.QuestUse(item.id)
 			if use and (use.state == "active" or (use.state == "later" and not use.again)) then lines[#lines + 1] = ns.QuestUseWords(use) end
