@@ -163,10 +163,12 @@ local function Cursor() return Safe(rawget(_G, "GetCursorInfo")) end
 
 -- Asks the game for a tab's items (and its withdrawals left), its log, its text: as its own window does.
 local function Await(key)
-	awaiting[key] = true
+	-- (the request's own mark, so an older timer never cuts a newer request short)
+	local mark = {}
+	awaiting[key] = mark
 	-- (a safety: a reply that never comes ends in the empty word, not in a screen that waits for ever)
 	C_Timer.After(5, function()
-		if awaiting[key] then
+		if awaiting[key] == mark then
 			awaiting[key] = nil
 			if drawSoon then drawSoon() end
 		end

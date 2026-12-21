@@ -605,8 +605,7 @@ local function Entries(item, inSections)
 	end
 	-- At the auction house, with Wanderer Auction: its offers, searched at once.
 	local frame = _G.AuctionHouseFrame
-	local auction = ns.Auction()
-	if auction and auction.Search and frame and frame:IsShown() and item.name ~= "" then
+	if auction0 and auction0.Search and frame and frame:IsShown() and item.name ~= "" then
 		list[#list + 1] = { text = L.SEARCH_AUCTION, run = Close(function() WandererAuction.Search(item.name) end) }
 	end
 	-- With a controller: what Shift and Ctrl do with a mouse (the stack shared, tried on, said in the chat).
