@@ -295,4 +295,5 @@ ns.LOCALES.esES = {
 		VERDICT_FOR_BANK = "reservado para el banco",
 		VERDICT_MARKED_JUNK = "lo marcaste como chatarra",
 		VERDICT_OUTFIT = "una pieza de tu conjunto %s",
+		ITEM_SHEET = "Ficha del objeto (subastas)",
 }

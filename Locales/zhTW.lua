@@ -295,4 +295,5 @@ ns.LOCALES.zhTW = {
 		VERDICT_FOR_BANK = "留給銀行",
 		VERDICT_MARKED_JUNK = "你已將其標為垃圾",
 		VERDICT_OUTFIT = "你的套裝 %s 的一件",
+		ITEM_SHEET = "物品檔案（拍賣場）",
 }

@@ -295,4 +295,5 @@ ns.LOCALES.koKR = {
 		VERDICT_FOR_BANK = "은행용으로 지정됨",
 		VERDICT_MARKED_JUNK = "잡동사니로 표시함",
 		VERDICT_OUTFIT = "내 복장 %s의 일부",
+		ITEM_SHEET = "아이템 기록 (경매장)",
 }

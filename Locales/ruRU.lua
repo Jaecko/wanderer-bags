@@ -295,4 +295,5 @@ ns.LOCALES.ruRU = {
 		VERDICT_FOR_BANK = "отложено для банка",
 		VERDICT_MARKED_JUNK = "вы пометили его как хлам",
 		VERDICT_OUTFIT = "часть вашего комплекта %s",
+		ITEM_SHEET = "Карточка предмета (аукцион)",
 }

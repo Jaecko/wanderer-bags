@@ -295,4 +295,5 @@ ns.LOCALES.ptBR = {
 		VERDICT_FOR_BANK = "reservado para o banco",
 		VERDICT_MARKED_JUNK = "você o marcou como sucata",
 		VERDICT_OUTFIT = "uma peça do seu visual %s",
+		ITEM_SHEET = "Ficha do item (leilões)",
 }

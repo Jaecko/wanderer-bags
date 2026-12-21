@@ -295,4 +295,5 @@ ns.LOCALES.deDE = {
 		VERDICT_FOR_BANK = "für die Bank vorgemerkt",
 		VERDICT_MARKED_JUNK = "du hast ihn als Plunder markiert",
 		VERDICT_OUTFIT = "ein Teil deines Outfits %s",
+		ITEM_SHEET = "Gegenstandsblatt (Auktionshaus)",
 }

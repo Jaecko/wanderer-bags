@@ -295,4 +295,5 @@ ns.LOCALES.frFR = {
 		VERDICT_FOR_BANK = "réservé pour la banque",
 		VERDICT_MARKED_JUNK = "vous l'avez marqué camelote",
 		VERDICT_OUTFIT = "une pièce de votre tenue %s",
+		ITEM_SHEET = "Fiche de l'objet (hôtel des ventes)",
 }

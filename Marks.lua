@@ -590,6 +590,7 @@ local function Entries(item, inSections)
 		list[#list + 1] = { text = L.SECTION_LEAVE, run = Close(function() Place(id, nil) end) }
 	end
 	-- With Wanderer Auction: to the shopping list (how many you want to carry), or off it.
+	local auction0 = ns.Auction()
 	local shop = Shop()
 	if shop then
 		list[#list + 1] = { text = L.SHOP_ADD, run = Close(function() ShopAsk(item, false) end) }
@@ -597,6 +598,10 @@ local function Entries(item, inSections)
 		if shop.InShopping and shop.InShopping(id) and shop.RemoveFromShopping then
 			list[#list + 1] = { text = L.SHOP_REMOVE, run = Close(function() shop.RemoveFromShopping(id) end) }
 		end
+	end
+	-- With Wanderer Auction: the item's sheet (its sales, what it cost and brought, a plan to sell it).
+	if auction0 and auction0.ShowItemSheet then
+		list[#list + 1] = { text = L.ITEM_SHEET, sign = "chevron", run = Close(function() auction0.ShowItemSheet(item.link or id) end) }
 	end
 	-- At the auction house, with Wanderer Auction: its offers, searched at once.
 	local frame = _G.AuctionHouseFrame

@@ -298,6 +298,7 @@ local LOCALES = {
 		VERDICT_FOR_BANK = "set aside for the bank",
 		VERDICT_MARKED_JUNK = "you marked it as junk",
 		VERDICT_OUTFIT = "a piece of your outfit %s",
+		ITEM_SHEET = "Item sheet (auction house)",
 	},
 }
 -- The client's language comes in its own file, loaded after this one (Locales/<code>.lua).

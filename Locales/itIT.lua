@@ -295,4 +295,5 @@ ns.LOCALES.itIT = {
 		VERDICT_FOR_BANK = "riservato alla banca",
 		VERDICT_MARKED_JUNK = "l'hai segnato come cianfrusaglia",
 		VERDICT_OUTFIT = "un pezzo del tuo completo %s",
+		ITEM_SHEET = "Scheda dell'oggetto (casa d'aste)",
 }
