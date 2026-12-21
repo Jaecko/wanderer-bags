@@ -135,6 +135,7 @@ function ns.InitOthers()
 		local rows = Rows(id)
 		if not rows then return false end
 		local blue = W.Skin.COLORS.blue
+		if U.TooltipBlock then U.TooltipBlock(tooltip) end
 		tooltip:AddLine(L.OTHERS_HEADING, blue[1], blue[2], blue[3])
 		for _, row in ipairs(rows) do tooltip:AddDoubleLine("  " .. row[1], row[2], 1, 1, 1, blue[1], blue[2], blue[3]) end
 		return true
