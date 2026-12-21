@@ -296,4 +296,6 @@ ns.LOCALES.ruRU = {
 		VERDICT_MARKED_JUNK = "вы пометили его как хлам",
 		VERDICT_OUTFIT = "часть вашего комплекта %s",
 		ITEM_SHEET = "Карточка предмета (аукцион)",
+		LOADING_GUILD_LOG = "Чтение журнала",
+		LOADING_GUILD_TEXT = "Чтение текста вкладки",
 }

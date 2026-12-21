@@ -296,4 +296,6 @@ ns.LOCALES.ptBR = {
 		VERDICT_MARKED_JUNK = "você o marcou como sucata",
 		VERDICT_OUTFIT = "uma peça do seu visual %s",
 		ITEM_SHEET = "Ficha do item (leilões)",
+		LOADING_GUILD_LOG = "Lendo o registro",
+		LOADING_GUILD_TEXT = "Lendo o texto da aba",
 }

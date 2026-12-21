@@ -296,4 +296,6 @@ ns.LOCALES.deDE = {
 		VERDICT_MARKED_JUNK = "du hast ihn als Plunder markiert",
 		VERDICT_OUTFIT = "ein Teil deines Outfits %s",
 		ITEM_SHEET = "Gegenstandsblatt (Auktionshaus)",
+		LOADING_GUILD_LOG = "Protokoll wird gelesen",
+		LOADING_GUILD_TEXT = "Text des Reiters wird gelesen",
 }

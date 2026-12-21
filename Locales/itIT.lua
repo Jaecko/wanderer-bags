@@ -296,4 +296,6 @@ ns.LOCALES.itIT = {
 		VERDICT_MARKED_JUNK = "l'hai segnato come cianfrusaglia",
 		VERDICT_OUTFIT = "un pezzo del tuo completo %s",
 		ITEM_SHEET = "Scheda dell'oggetto (casa d'aste)",
+		LOADING_GUILD_LOG = "Lettura del registro",
+		LOADING_GUILD_TEXT = "Lettura del testo della scheda",
 }

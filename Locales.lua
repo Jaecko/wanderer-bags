@@ -299,6 +299,8 @@ local LOCALES = {
 		VERDICT_MARKED_JUNK = "you marked it as junk",
 		VERDICT_OUTFIT = "a piece of your outfit %s",
 		ITEM_SHEET = "Item sheet (auction house)",
+		LOADING_GUILD_LOG = "Reading the log",
+		LOADING_GUILD_TEXT = "Reading the tab's text",
 	},
 }
 -- The client's language comes in its own file, loaded after this one (Locales/<code>.lua).

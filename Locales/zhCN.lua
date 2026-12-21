@@ -296,4 +296,6 @@ ns.LOCALES.zhCN = {
 		VERDICT_MARKED_JUNK = "你已将其标为垃圾",
 		VERDICT_OUTFIT = "你的套装 %s 的一件",
 		ITEM_SHEET = "物品档案（拍卖行）",
+		LOADING_GUILD_LOG = "正在读取记录",
+		LOADING_GUILD_TEXT = "正在读取标签页文字",
 }

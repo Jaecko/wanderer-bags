@@ -296,4 +296,6 @@ ns.LOCALES.esES = {
 		VERDICT_MARKED_JUNK = "lo marcaste como chatarra",
 		VERDICT_OUTFIT = "una pieza de tu conjunto %s",
 		ITEM_SHEET = "Ficha del objeto (subastas)",
+		LOADING_GUILD_LOG = "Leyendo el registro",
+		LOADING_GUILD_TEXT = "Leyendo el texto de la pestaña",
 }

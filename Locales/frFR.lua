@@ -296,4 +296,6 @@ ns.LOCALES.frFR = {
 		VERDICT_MARKED_JUNK = "vous l'avez marqué camelote",
 		VERDICT_OUTFIT = "une pièce de votre tenue %s",
 		ITEM_SHEET = "Fiche de l'objet (hôtel des ventes)",
+		LOADING_GUILD_LOG = "Lecture du journal",
+		LOADING_GUILD_TEXT = "Lecture du texte de l'onglet",
 }

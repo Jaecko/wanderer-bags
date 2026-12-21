@@ -74,6 +74,7 @@ local switching = false -- Wanderer's window hidden to show the game's (the vaul
 local page = "items" -- the page shown: items, log, money, info (buying: the tab to buy instead)
 local buying = false
 local answered = {} -- tab -> the game has told its items (and the withdrawals left) since the visit began
+local awaiting = {} -- "log:<tab>" / "money" / "text:<tab>" -> asked of the game, its answer not here yet
 local heldFromGuild = false -- the item in hand was taken from the guild bank (a move inside it, not a deposit)
 local squares, rows, logRows = {}, {}, {}
 local laidKey -- the squares' size and gaps laid out last
@@ -161,15 +162,29 @@ end
 local function Cursor() return Safe(rawget(_G, "GetCursorInfo")) end
 
 -- Asks the game for a tab's items (and its withdrawals left), its log, its text: as its own window does.
+local function Await(key)
+	awaiting[key] = true
+	-- (a safety: a reply that never comes ends in the empty word, not in a screen that waits for ever)
+	C_Timer.After(5, function()
+		if awaiting[key] then
+			awaiting[key] = nil
+			if drawSoon then drawSoon() end
+		end
+	end)
+end
+
 local function Ask(tab)
 	tab = tab or Current()
 	if page == "log" then
 		Call("QueryGuildBankTab", tab)
 		Call("QueryGuildBankLog", tab)
+		Await("log:" .. tab)
 	elseif page == "money" then
 		Call("QueryGuildBankLog", MaxTabs() + 1)
+		Await("money")
 	elseif page == "info" then
 		Call("QueryGuildBankText", tab)
+		Await("text:" .. tab)
 	else
 		Call("QueryGuildBankTab", tab)
 	end
@@ -457,9 +472,10 @@ local function LogRow(parent)
 	return row
 end
 
-local function DrawLog(list)
+local function DrawLog(list, key)
 	local log = window.log
 	log.lines = list
+	log.key = key or log.key
 	local shown = log.count or #logRows
 	log.offset = math.max(0, math.min(log.offset or 0, #list - shown))
 	for index, row in ipairs(logRows) do
@@ -471,7 +487,9 @@ local function DrawLog(list)
 			row.link = line.link
 		end
 	end
-	log.empty:SetShown(not list[1])
+	local waiting = not list[1] and awaiting[log.key or ""]
+	log.empty:SetShown(not list[1] and not waiting)
+	if waiting then log.loading:Start(L.LOADING_GUILD_LOG) else log.loading:Stop() end
 	log.bar:Set(#list, shown, log.offset)
 end
 
@@ -753,7 +771,14 @@ local function PaintInfo(tab)
 		end
 		info.save:SetShown((info.edit:GetText() or "") ~= (info.edit.saved or ""))
 	else
-		info.read:SetText(text ~= "" and text or W.Skin.Colorize(L.GUILD_INFO_EMPTY, "muted"))
+		if text == "" and awaiting["text:" .. tab] then
+			W.Skin.Waiting(info.read, L.LOADING_GUILD_TEXT)
+			info.waiting = true
+		else
+			if info.waiting then W.Skin.Waiting(info.read) end
+			info.waiting = nil
+			info.read:SetText(text ~= "" and text or W.Skin.Colorize(L.GUILD_INFO_EMPTY, "muted"))
+		end
 	end
 end
 
@@ -841,14 +866,14 @@ function ns.GuildDraw()
 		PaintBuy()
 	elseif page == "money" then
 		ShowPage("log")
-		DrawLog(ns.GuildMoneyLog())
+		DrawLog(ns.GuildMoneyLog(), "money")
 	elseif count == 0 then
 		message = L.GUILD_NO_TABS
 	elseif NoneViewable() then
 		message = page == "log" and L.GUILD_NO_LOG or L.GUILD_NO_VIEW
 	elseif page == "log" then
 		ShowPage("log")
-		DrawLog(ns.GuildItemLog(current))
+		DrawLog(ns.GuildItemLog(current), "log:" .. current)
 	elseif page == "info" then
 		ShowPage("info")
 		PaintInfo(current)
@@ -959,6 +984,8 @@ local function Build(self)
 	log.empty = Skin.Text(log, "GameTooltipText", "muted")
 	log.empty:SetPoint("TOPLEFT", log, "TOPLEFT", 4, -4)
 	log.empty:SetText(L.GUILD_LOG_EMPTY)
+	log.loading = Skin.Loading(log)
+	log.loading:SetPoint("TOP", log, "TOP", 0, -40)
 	-- The tab's text: written here by those whose rank may, read by the others.
 	local infoPage = Page("info")
 	local info = { page = infoPage }
@@ -1181,7 +1208,7 @@ end
 local function Arrived()
 	if atBank or not ns.On() then return end
 	atBank, buying, page, heldFromGuild = true, false, "items", false
-	answered = {}
+	answered, awaiting = {}, {}
 	Hear(true)
 	-- The game's window comes with the vault: placed now if it is there, else a moment later (loaded on demand, the swap).
 	HookGame()
@@ -1259,6 +1286,11 @@ function ns.InitGuildBank()
 			return Ended()
 		end
 		if event == "GUILDBANKBAGSLOTS_CHANGED" then answered[Current()] = true end
+		if event == "GUILDBANKLOG_UPDATE" then
+			for key in pairs(awaiting) do if key == "money" or key:find("^log:") then awaiting[key] = nil end end
+		elseif event == "GUILDBANK_UPDATE_TEXT" then
+			for key in pairs(awaiting) do if key:find("^text:") then awaiting[key] = nil end end
+		end
 		-- (the tab's text changed by someone: asked again when it is the one shown)
 		if event == "GUILDBANK_TEXT_CHANGED" then
 			if page == "info" and tonumber(...) == Current() then Call("QueryGuildBankText", Current()) end

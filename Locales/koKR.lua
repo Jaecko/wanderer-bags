@@ -296,4 +296,6 @@ ns.LOCALES.koKR = {
 		VERDICT_MARKED_JUNK = "잡동사니로 표시함",
 		VERDICT_OUTFIT = "내 복장 %s의 일부",
 		ITEM_SHEET = "아이템 기록 (경매장)",
+		LOADING_GUILD_LOG = "기록을 읽는 중",
+		LOADING_GUILD_TEXT = "탭 설명을 읽는 중",
 }
