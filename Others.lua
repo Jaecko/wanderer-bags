@@ -42,10 +42,14 @@ function ns.ForgetCharacter(key)
 		if type(db[name]) == "table" then db[name][key] = nil end
 	end
 end
--- (the delay made at the first change, never at loading)
+-- (the delay made at the first change, never at loading; Bags or this option off: nothing counted nor kept)
 local noteSoon
+function ns.CountsOthers()
+	return ns.On() and ns.Settings().others ~= false
+end
 function ns.NoteCarriedSoon()
-	noteSoon = noteSoon or U.Debounce(NOTE_DELAY, function() ns.NoteCarried() end)
+	if not ns.CountsOthers() then return end
+	noteSoon = noteSoon or U.Debounce(NOTE_DELAY, function() if ns.CountsOthers() then ns.NoteCarried() end end)
 	noteSoon()
 end
 
@@ -84,7 +88,7 @@ local function NameOf(id)
 		return nil
 	end
 	-- (folded as the search is: accents and capitals aside)
-	names[id] = { lower = U.Fold and U.Fold(name) or name:lower(), name = name }
+	names[id] = { lower = U.Fold(name), name = name }
 	return names[id].lower, name
 end
 function ns.CarriedElsewhere(query)
@@ -135,7 +139,7 @@ function ns.InitOthers()
 		local rows = Rows(id)
 		if not rows then return false end
 		local blue = W.Skin.COLORS.blue
-		if U.TooltipBlock then U.TooltipBlock(tooltip) end
+		U.TooltipBlock(tooltip)
 		tooltip:AddLine(L.OTHERS_HEADING, blue[1], blue[2], blue[3])
 		for _, row in ipairs(rows) do tooltip:AddDoubleLine("  " .. row[1], row[2], 1, 1, 1, blue[1], blue[2], blue[3]) end
 		return true

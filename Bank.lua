@@ -89,7 +89,7 @@ local function Shelf(kind, store)
 		if store then db.account = store end
 		return db.account
 	end
-	local who = Clean(Safe(UnitGUID, "player")) or "player"
+	local who = W.CharacterKey()
 	db.characters = db.characters or {}
 	if store then
 		db.characters[who] = store
@@ -145,7 +145,7 @@ end
 -- An older bank's counts, kept by earlier versions (before it had its window): read until it is seen again.
 local function OldBank()
 	local db = WandererBagsDB
-	local saved = db and type(db.oldBank) == "table" and db.oldBank[Clean(Safe(UnitGUID, "player")) or "player"]
+	local saved = db and type(db.oldBank) == "table" and db.oldBank[W.CharacterKey()]
 	return type(saved) == "table" and type(saved.counts) == "table" and saved.counts or nil
 end
 
@@ -183,7 +183,6 @@ end
 local function HideGameBank()
 	U.HideOffScreen(_G.BankFrame, On() and bankerOpen and not gameShown)
 end
-ns.RefreshBankFrame = HideGameBank
 
 local function ShowGameBank()
 	gameShown = true
@@ -211,7 +210,7 @@ function ns.MarkedInBags()
 	local auction = ns.Auction()
 	local shop = auction and auction.InShopping
 	-- (each item's section read only when one of them goes to the bank)
-	local sections = ns.AnySectionToBank and ns.AnySectionToBank()
+	local sections = ns.AnySectionToBank()
 	U.EachBagItem(function(bag, slot, info)
 		local id = Clean(info.itemID)
 		local wanted = id and (ns.IsForBank(id) or sections and ns.SectionToBank(ns.SectionOf(bag, slot)))
@@ -267,7 +266,7 @@ local moving -- the run going on
 local function MerchantOpen()
 	local trade = _G.TradeFrame
 	if trade and trade:IsShown() then return true end
-	return W.IsMerchantOpen and W.IsMerchantOpen() or false
+	return W.IsMerchantOpen() or false
 end
 local CHECKS = 4 -- steps a move sent waits for the game's answer before it is judged refused
 
@@ -406,18 +405,10 @@ end
 -- With Wanderer Outfits: at the banker, the pieces an outfit lacks that wait in the bank come into your bags in
 -- one click, one after another, as the deposit goes (never in a fight).
 
--- The bank's containers at the banker: the character's (an older bank: its own and its bags), then the account's.
-local function BankContainers()
-	local list = {}
-	EachTab(CharacterKind(), function(id) list[#list + 1] = id end)
-	if HasTabs() then EachTab(AccountKind(), function(id) list[#list + 1] = id end) end
-	return list
-end
-
 -- The bank's items at hand, read once: { { bag, slot, id } } (what the cursor holds aside).
 local function BankItems()
 	local list = {}
-	for _, bag in ipairs(BankContainers()) do
+	for _, bag in ipairs(U.BankIDs()) do
 		for slot = 1, ns.NumSlots(bag) do
 			local info = Safe(C_Container.GetContainerItemInfo, bag, slot)
 			local id = type(info) == "table" and Clean(info.itemID)
@@ -501,6 +492,8 @@ local bank
 bank = ns.NewInventory({
 	name = "WandererBagsBank",
 	title = L.BANK_TITLE,
+	help = L.BANK_HELP,
+	helpPad = L.BANK_HELP_PAD,
 	on = On,
 	bank = true,
 	containers = function()
@@ -608,9 +601,10 @@ bank = ns.NewInventory({
 		lastTotal = total
 		ns.KeepSoon(bankType, items)
 	end,
-	-- Closed here at the banker: the bank closes, as when you walk away.
+	-- Closed here at the banker: the bank closes, as when you walk away (closed by its option: the game's window is
+	-- given back, the banker stays).
 	onHide = function()
-		if not atBank then return end
+		if not (atBank and On()) then return end
 		if C_Bank and C_Bank.CloseBankFrame then
 			Safe(C_Bank.CloseBankFrame)
 		elseif _G.CloseBankFrame then
@@ -663,9 +657,11 @@ local function Opened()
 	atBank, gameShown, lastTotal = true, false, nil
 	local character, account = CharacterKind(), AccountKind()
 	bankType = CanView(character) and character or (CanView(account) and account) or character
-	-- Both banks kept as they are now (the one not shown too).
-	Snapshot(character)
-	if HasTabs() then Snapshot(account) end
+	-- Both banks kept as they are now (the one not shown too), unless the game does not show one from here: kept as
+	-- it was seen last.
+	local tells = C_Bank and C_Bank.CanViewBank
+	if not tells or CanView(character) then Snapshot(character) end
+	if HasTabs() and (not tells or CanView(account)) then Snapshot(account) end
 	HideGameBank()
 	bank.Open()
 	ns.Bags.Open()
@@ -681,6 +677,16 @@ local function Closed()
 	bank.Close()
 	HideGameBank()
 	ns.Bags.Soon()
+end
+
+-- The option changed at the banker: Wanderer's bank opens, or the game's window comes back, the bank staying open.
+function ns.RefreshBankFrame()
+	if bankerOpen and not atBank and On() then return Opened() end
+	if atBank and not On() then
+		ns.KeepSoon()
+		atBank, gameShown, lastTotal = false, false, nil
+	end
+	HideGameBank()
 end
 
 -- At the banker: what is marked goes in by itself (the option on, Shift not held as he opened).

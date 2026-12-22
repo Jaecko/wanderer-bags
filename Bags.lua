@@ -13,11 +13,10 @@ local W = Wanderer
 local U = W and W.Util
 local Safe, Clean = U and U.Safe, U and U.Clean
 
-local function On()
-	local settings = ns.Settings()
-	return settings and settings.enabled and true or false
-end
-ns.On = On
+-- (an older Wanderer, without the kit: this file still loads, Init says it)
+local kit = W and W.ExtensionKit and W.ExtensionKit("bags", L) or {}
+ns.Settings, ns.On = kit.Settings, kit.On
+local function On() return ns.On() end
 
 local function Bags() return U.BagIDs() end
 
@@ -109,8 +108,7 @@ local function Tuck(frame, unused)
 	if type(frame) ~= "table" or not frame.SetParent then return end
 	-- (never moved in a fight, the game's bags hold protected buttons: done as it ends, as last asked)
 	if InCombatLockdown() then return U.AfterFight(frame, function() Tuck(frame, unused) end) end
-	-- (U.GameWindowAway: the core after API 27; an older core leaves the game's bags as they are)
-	local object = U.GameWindowAway and U.GameWindowAway(frame, { method = "tuck", plain = true })
+	local object = U.GameWindowAway(frame, { method = "tuck", plain = true })
 	if not object then return end
 	-- (a numbered frame has no id before the game uses it, GetID() = 0 reads as the backpack: only one in use, or
 	-- already kept, says which bag it holds; the game sets the id in ContainerFrame_GenerateFrame, hooked below)
@@ -162,7 +160,7 @@ ns.GameBagsOpen = GameOpen
 
 function ns.GameBagsFollow(shown)
 	-- (never with a controller: the game's bags opened or closed by an addon block the game's own actions)
-	if W.Util.UsingPad and W.Util.UsingPad() then return end
+	if U.UsingPad() then return end
 	if following or not On() or GameOpen() == shown then return end
 	following = true
 	if shown then
@@ -187,13 +185,16 @@ end
 
 -- The key of the bags (B), the backpack's, or a click on a bag's button: the game toggles by what is open of its
 -- bags (one bag left open, as the components' bag, and it closes it then opens them all again), but the window is
--- all your bags: it was shown, they close; it was not, they open.
-local function Toggled()
+-- all your bags: it was shown, they close; it was not, they open. (id: the bag toggled; one that is not yours, a
+-- bank's, moves nothing here; the components' bag goes with yours)
+local function Toggled(id)
+	local reagents = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+	if type(id) == "number" and id ~= reagents and not IsBag(id) then return end
 	local was = Before()
 	if following or not On() then return end
 	if was then
 		-- (never with a controller: the game's bags opened or closed by an addon block the game's own actions)
-		if not (U.UsingPad and U.UsingPad()) and CloseAllBags then
+		if not U.UsingPad() and CloseAllBags then
 			following = true
 			CloseAllBags()
 			following = false
@@ -236,14 +237,14 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- An older Wanderer: said once, nothing taken.
-	if (W.API or 1) < 36 then return W.Print(L.NEEDS_WANDERER) end -- (36: the kit's loading screen and figures)
+	if (W.API or 1) < 38 then return W.Print(L.NEEDS_WANDERER) end -- (38: the kit's scrolling area)
 	-- (a weight, what you play, your talents changed: the green arrows judged again at once)
 	W.OnComparisonChanged(function() ns.RefreshAll() end)
 	W.RegisterExtension({
 		key = "bags",
 		addon = ADDON,
 		slash = "/wbags",
-		title = L.TITLE,
+		title = L.ADDON,
 		news = L.NEWS_LINES,
 		defaults = { enabled = true, bank = true, guildBank = true, toBank = true, layout = "categories", byProfession = true, columns = 10, iconSize = 36, itemLevel = true,
 			upgrade = true, junk = true, others = true, outfitSection = true, boe = true, newInPlace = false, questUse = true },
@@ -252,6 +253,8 @@ function ns.Init()
 			ns.TuckGameBags()
 			ns.CoverJunk()
 			ns.RefreshAll()
+			-- (what your other characters will read of this one: counted again once it is wanted)
+			ns.NoteCarriedSoon()
 		end,
 		-- (as every page: the switch, the essentials (the bank's window weighs as much as the bags'), the sorting, the
 		-- look, what is done for you)
@@ -268,13 +271,12 @@ function ns.Init()
 			end
 			Sub(o.Button(L.OPEN_LABEL, L.OPEN, nil, function()
 				o.CloseSettings()
-				local pad = W.Util.UsingPad and W.Util.UsingPad()
-				if OpenAllBags and not pad then OpenAllBags() else bags.Open() end
+				if OpenAllBags and not U.UsingPad() then OpenAllBags() else bags.Open() end
 			end))
 			local bank = Check("bank", L.BANK, L.BANK_DESC)
 			if type(bank) == "table" then bank.descPad = L.BANK_DESC_PAD end
 			-- (a client with a guild bank only)
-			if ns.HasGuildBank and ns.HasGuildBank() then Check("guildBank", L.GUILD_OPTION, L.GUILD_OPTION_DESC) end
+			if ns.HasGuildBank() then Check("guildBank", L.GUILD_OPTION, L.GUILD_OPTION_DESC) end
 
 			o.Header(L.SECTION_SORTING)
 			Sub(o.Dropdown("BAGS_LAYOUT", L.LAYOUT, L.LAYOUT_DESC, "categories",
@@ -308,18 +310,19 @@ function ns.Init()
 		end,
 	})
 	-- (Wanderer's verdict on items: what Bags knows of their use)
-	if W.ItemVerdict then W.ItemVerdict(function(item) return W.Settings("bags") and ns.Verdict(item) or nil end, "bags") end
+	W.ItemVerdict(function(item) return On() and ns.Verdict(item) or nil end, "bags")
 	SLASH_WANDERERBAGS1 = "/wbags"
 	SlashCmdList.WANDERERBAGS = function()
 		if bags.IsShown() then return bags.Close() end
 		if On() then return bags.Open() end
 		-- (never a silent key: the window is off)
-		W.Print(L.EXT_TURNED_OFF:format(L.TITLE))
+		kit.SayOff()
 	end
 	FollowBags()
+	ns.InitWords()
 	ns.InitMarks()
 	ns.InitBank()
-	if ns.InitGuildBank then ns.InitGuildBank() end
+	ns.InitGuildBank()
 	ns.InitOthers()
 	local events = CreateFrame("Frame")
 	for _, event in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN", "PLAYER_MONEY",
@@ -340,7 +343,12 @@ function ns.Init()
 		PLAYER_MONEY = function(inventory) inventory.Money() end,
 		-- (an item aimed at some pieces only, or no more: what does not take it steps back, or comes back)
 		-- (the game counts the aiming a moment after saying it: looked at again just after, as the sheet does)
-		CURRENT_SPELL_CAST_CHANGED = function(inventory) inventory.Search() C_Timer.After(0.05, inventory.Search) end,
+		CURRENT_SPELL_CAST_CHANGED = function(inventory)
+			-- (every spell cast says it: nothing to do for a window closed)
+			if not inventory.IsShown() then return end
+			inventory.Search()
+			C_Timer.After(0.05, inventory.Search)
+		end,
 	}
 	events:SetScript("OnEvent", function(_, event, ...)
 		if event == "AUCTION_HOUSE_SHOW" then

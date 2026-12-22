@@ -17,17 +17,18 @@ local W = Wanderer
 local U = W and W.Util
 local Safe, Clean = U and U.Safe, U and U.Clean
 local Upper = U and U.Upper -- capitals in every language
-local Fold = U and U.Fold or string.lower -- a search's words: accents and capitals aside
+local Fold = U and U.Fold -- a search's words: accents and capitals aside
 
 local GAP = 4
 local SECTION_GAP = 8
+local FREE_LEAST = 56 -- the footer's free slots' line, at least that wide
 local HEADER_HEIGHT = 20
 local HEADER_ROOM = HEADER_HEIGHT + 4 -- a section's title and the gap under it
 local TOP_ROOM = 64 -- heading, search
 local GAME_TOP_ROOM = 62 -- (the game look: the title in the bar; the buttons on a line of their own, the search under them)
 -- (larger words: the heading as much taller)
 local function TopRoom()
-	if W.Skin.GameWindows and W.Skin.GameWindows() then return GAME_TOP_ROOM end
+	if W.Skin.GameWindows() then return GAME_TOP_ROOM end
 	return TOP_ROOM + math.ceil(20 * (math.max(1, W.Skin.TextScale()) - 1))
 end
 local GAME_ROW = 28 -- (the game look: the buttons' line)
@@ -35,6 +36,7 @@ local BOTTOM_ROOM = 28 -- the footer strip: sorting, arrangement, free slots, go
 local MIN_COLUMNS, MAX_COLUMNS = 6, 16 -- (as the option's slider)
 -- (a title's "..." at its right end, the kit's room kept for it: asked when drawn, never as an older Wanderer loads)
 local function MoreRoom() return W.Skin.ROW_MORE + 4 end
+local SCREEN_ROOM = 48 -- left free over and under a tall window (as the kit's Skin.FitScale)
 local REFRESH_DELAY = 0.05 -- many updates at once: one drawing
 
 local SHARED_KINDS = { quest = "QUESTS", gear = "GEAR", auction = "FOR_AUCTION" }
@@ -44,6 +46,7 @@ local PROFESSION = "profession:" -- a section of one of your professions: this, 
 ns.CUSTOM = "custom:" -- a section of yours: this, then its name
 local SELLABLE = { junk = true, others = true } -- what a merchant may take, a link away
 local BUYBACK = 12 -- what a merchant buys back: the last twelve sold
+local DEAR_NAMED = 6 -- those left aside named in the question, the others counted
 local DEAR = 3 -- a reagent the auction house pays that many times the merchant: left aside when selling "for other professions"
 local BIND_ON_EQUIP, BIND_TO_QUEST = 2, 4 -- (the game's bind types: when equipped, a quest's item)
 local binds = {} -- item id -> its bind type (the same for good; kept once the game tells it)
@@ -88,10 +91,7 @@ local function MarkOf(id)
 	end
 end
 -- A text key's words, its pad variant (<KEY>_PAD: the left button, not Alt+click) under the pad.
-local function PadWords(key)
-	if not key then return nil end
-	return (U and U.UsingPad and U.UsingPad() and L[key .. "_PAD"]) or L[key]
-end
+local function PadWords(key) return U.PadWords(L, key) end
 -- A mark's words (key: "tip" or "blocked"), its section's name put in.
 local function MarkWords(mark, value, key)
 	local words = mark and PadWords(mark[key])
@@ -154,7 +154,7 @@ function ns.Group(kind, id, inBank, done)
 	-- Asked by a quest of the journal, or used for it: the quest section, over your section and your marks (they stay saved and
 	-- shown by their sign; the item returns to its place when the quest leaves the journal). An outfit's piece
 	-- stays in its outfit.
-	local outfit = ns.InOutfit and ns.InOutfit(id) and OutfitSection()
+	local outfit = ns.InOutfit(id) and OutfitSection()
 	if id and not outfit and ns.QuestNow(id) then return "quest" end
 	local placed = ns.Placed(id)
 	if placed then return ns.CUSTOM .. placed end
@@ -166,10 +166,6 @@ function ns.Group(kind, id, inBank, done)
 	-- Kept: together at the bottom, out of the way (they never move).
 	if mark == "keep" then return "kept" end
 	return group
-end
-
-function ns.Settings()
-	return W.Settings("bags")
 end
 
 -- Wanderer Auction, loaded and switched on: its table, else nil (an older one without IsOn: on).
@@ -222,7 +218,7 @@ local function Read(bag, slot, source, inBank)
 	local told = kind == "quest" and settings and settings.questUse ~= false
 	local use = told and ns.QuestUse(id, quest) or nil
 	local name = U.LinkName(link) or ""
-	local level = kind == "gear" and link and Clean(Safe(C_Item and C_Item.GetDetailedItemLevelInfo, link)) or 0
+	local level = kind == "gear" and link and U.ItemLevel(link) or 0
 	-- (gear that binds when equipped and is not bound yet: in the bags only, a bank seen before does not say)
 	local boe = false
 	if kind == "gear" and link and not source and not Clean(info.isBound) then
@@ -366,15 +362,35 @@ ns.Matches = Matches
 -- (an item aimed at some pieces only, an armor kit, a stone, an enchanting scroll: what does not take it steps
 -- back too, the game judging; only bag squares of yours, never a saved view of another character)
 local function Fits(item)
-	if not (item and item.bag and item.slot and U.TargetFits and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return true end
+	if not (item and item.bag and item.slot and ItemLocation and ItemLocation.CreateFromBagAndSlot) then return true end
 	local ok, location = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, item.bag, item.slot)
 	if not ok then return true end
 	return U.TargetFits(location) ~= false
 end
+function ns.DimSquare(button, match)
+	if button.SetMatchesSearch then button:SetMatchesSearch(match) else button:SetAlpha(match and 1 or 0.25) end
+end
 local function Dim(button, query)
 	local item = button.wandererItem
-	local match = not item or (Matches(item, query) and (button.wandererLive == false or Fits(item)))
-	if button.SetMatchesSearch then button:SetMatchesSearch(match) else button:SetAlpha(match and 1 or 0.25) end
+	ns.DimSquare(button, not item or (Matches(item, query) and (not item.live or Fits(item))))
+end
+
+-- What every square of ours shares, the guild bank's too: an empty one still looks like a slot of a bag, gear says
+-- its level in its rarity's colour (an option). PaintLevel returns the level said, nil for none.
+function ns.SquareGround(button)
+	local ground = button:CreateTexture(nil, "BACKGROUND", nil, -6)
+	ground:SetAllPoints()
+	if not (ground.SetAtlas and pcall(ground.SetAtlas, ground, "bags-item-slot64")) then
+		ground:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+		ground:SetTexCoord(0.14, 0.86, 0.14, 0.86)
+	end
+	return ground
+end
+function ns.PaintLevel(text, item, settings)
+	local level = item and settings.itemLevel and item.kind == "gear" and (item.level or 0) > 1 and item.level or nil
+	text:SetText(level and tostring(level) or "")
+	if level then text:SetTextColor(U.QualityColor(item.quality)) end
+	return level
 end
 
 -- A corner's sign: a file, a glyph of Wanderer's ("glyph:<name>", in its gold), or the outfit's hanger and the
@@ -389,7 +405,7 @@ local function SetSign(texture, file)
 	end
 	texture:SetVertexColor(1, 1, 1)
 	local atlas = SIGN_ATLAS[file]
-	if atlas and C_Texture and C_Texture.GetAtlasInfo and Clean(Safe(C_Texture.GetAtlasInfo, atlas)) then
+	if U.HasAtlas(atlas) then
 		texture:SetAtlas(atlas)
 		return
 	end
@@ -498,9 +514,52 @@ function ns.AskWithBox(words, label, accept)
 	return W.Skin.Ask(words(false), Yes, { check = check })
 end
 
+-- Kept, an outfit's piece, a quest's: said in a square's own tooltip, with how to free it. True when it said something.
+local function AddWords(square)
+	local item = square.wandererItem
+	if not item then return false end
+	-- (Wanderer's verdict shown: the quest and the outfit are said there, every fact once; your mark stays here,
+	-- with how to take it off)
+	local verdict = W.ItemVerdictShown()
+	local need = not verdict and ns.QuestNeed(item.id)
+	local outfit = not verdict and ns.InOutfit(item.id)
+	local lines = {}
+	local mark, value = MarkOf(item.id)
+	lines[#lines + 1] = MarkWords(mark, value, "tip")
+	-- (an outfit's piece: said whatever its mark, it is never sold)
+	if outfit then lines[#lines + 1] = L.OUTFIT_TIP:format(table.concat(outfit, ", ")) end
+	if need then
+		-- (your mark and the quest's, both said)
+		local words = lines[1] and L.QUEST_ALSO_TIP or L.QUEST_NEED_TIP
+		lines[#lines + 1] = words:format(need.quest, need.have, need.need)
+	elseif not verdict and item.useTold then
+		lines[#lines + 1] = ns.QuestUseWords(item.use)
+	elseif not verdict and item.kind ~= "quest" and ns.Settings() and ns.Settings().questUse ~= false then
+		-- (an ordinary item used for a quest of your log; one a quest to come asks for: said here alone; not those asked again and again, cloth to give)
+		local use = ns.QuestUse(item.id)
+		if use and (use.state == "active" or (use.state == "later" and not use.again)) then lines[#lines + 1] = ns.QuestUseWords(use) end
+	end
+	if not lines[1] then return false end
+	U.TooltipBlock(GameTooltip)
+	local blue = W.Skin.COLORS.blue
+	for _, line in ipairs(lines) do GameTooltip:AddLine(line, blue[1], blue[2], blue[3], true) end
+	return true
+end
+
+-- Those words with everyone's lines in an item's tooltip (a fight too: your marks hold there). Asked once, at Init.
+local wordsFollow = false
+function ns.InitWords()
+	wordsFollow = U.OnItemTooltip(function(tooltip)
+		if tooltip ~= GameTooltip then return false end
+		local owner = tooltip.GetOwner and tooltip:GetOwner()
+		return type(owner) == "table" and owner.wandererOurWords == ns and AddWords(owner) or false
+	end, true)
+end
+
 function ns.NewInventory(spec)
 	local self = {}
-	local window, content, searchBox, freeText, moneyText, countText, layoutPair, sortButton, rowsText
+	local scrolling = {} -- the sections' area: a notch of the wheel (Refresh)
+	local window, area, content, searchBox, freeText, moneyText, countText, layoutPair, sortButton, rowsText
 	local hintText, hintShown -- the Alt+click line over the footer (spec.markHint), shown at least once
 	local roomTip -- the free slots' tooltip, bags nearly full
 	local elsewhereShown = false -- the free slots' line saying what your other characters have (a search)
@@ -543,7 +602,7 @@ function ns.NewInventory(spec)
 	local function GuardedModifiedClick(square, mouse)
 		local item = square.wandererItem
 		if not (item and square:IsMouseOver()) then return end
-		if item.link and HandleModifiedItemClick and HandleModifiedItemClick(item.link) then return end
+		if U.ItemClick(item.link) then return end
 		local info = item.info
 		local count = info and Clean(info.stackCount) or 0
 		if mouse == "LeftButton" and IsModifiedClick("SPLITSTACK") and count > 1 and square.SplitStack
@@ -563,50 +622,9 @@ function ns.NewInventory(spec)
 		W.Skin.ItemTooltip(button, function(square) return square.wandererLink end, "ANCHOR_RIGHT")
 		button:SetScript("OnClick", function(square, mouse)
 			if AltMenu(square, mouse) then return end
-			if square.wandererLink and HandleModifiedItemClick then HandleModifiedItemClick(square.wandererLink) end
+			U.ItemClick(square.wandererLink)
 		end)
 		return button
-	end
-
-	-- Kept, an outfit's piece, a quest's: said in the item's tooltip, with how to free it.
-	local function AddWords(square)
-		local item = square.wandererItem
-		if not item then return end
-		-- (Wanderer's verdict shown: the quest and the outfit are said there, every fact once; your mark stays here,
-		-- with how to take it off)
-		local verdict = W.ItemVerdictShown and W.ItemVerdictShown()
-		local need = not verdict and ns.QuestNeed(item.id)
-		local outfit = not verdict and ns.InOutfit(item.id)
-		local lines = {}
-		local mark, value = MarkOf(item.id)
-		lines[#lines + 1] = MarkWords(mark, value, "tip")
-		-- (an outfit's piece: said whatever its mark, it is never sold)
-		if outfit then lines[#lines + 1] = L.OUTFIT_TIP:format(table.concat(outfit, ", ")) end
-		if need then
-			-- (your mark and the quest's, both said)
-			local words = lines[1] and L.QUEST_ALSO_TIP or L.QUEST_NEED_TIP
-			lines[#lines + 1] = words:format(need.quest, need.have, need.need)
-		elseif not verdict and item.useTold then
-			lines[#lines + 1] = ns.QuestUseWords(item.use)
-		elseif not verdict and item.kind ~= "quest" and ns.Settings() and ns.Settings().questUse ~= false then
-			-- (an ordinary item used for a quest of your log; one a quest to come asks for: said here alone; not those asked again and again, cloth to give)
-			local use = ns.QuestUse(item.id)
-			if use and (use.state == "active" or (use.state == "later" and not use.again)) then lines[#lines + 1] = ns.QuestUseWords(use) end
-		end
-		local blue = W.Skin.COLORS.blue
-		for _, line in ipairs(lines) do GameTooltip:AddLine(line, blue[1], blue[2], blue[3], true) end
-		-- (shown again only without the game's coins in it: an addon-asked showing breaks their widths)
-		if lines[1] then W.Util.ShowTooltipAgain(GameTooltip) end
-	end
-
-	local wordsFollow = false
-	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
-		wordsFollow = true
-		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
-			if tooltip ~= GameTooltip then return end
-			local owner = tooltip.GetOwner and tooltip:GetOwner()
-			if type(owner) == "table" and owner.wandererOurWords == spec.name and owner.wandererItem then AddWords(owner) end
-		end)
 	end
 
 	local function Button(bag, slot)
@@ -645,17 +663,16 @@ function ns.NewInventory(spec)
 				-- (the older bank's own container: the game reads its tooltip as one of your inventory's slots)
 				if item and item.bag == (BANK_CONTAINER or -1) and type(_G.BankButtonIDToInvSlotID) == "function"
 					and not (GameTooltip:IsOwned(square) and GameTooltip:NumLines() > 0) then
-					if W.Skin.ShowGameTip then
-						W.Skin.ShowGameTip(square, function(tip)
-							Safe(tip.SetInventoryItem, tip, "player", _G.BankButtonIDToInvSlotID(item.slot))
-						end, "ANCHOR_RIGHT")
-					end
+					W.Skin.ShowGameTip(square, function(tip)
+						Safe(tip.SetInventoryItem, tip, "player", _G.BankButtonIDToInvSlotID(item.slot))
+					end, "ANCHOR_RIGHT")
 				end
 				if not (item and GameTooltip:IsOwned(square)) then return end
-				-- (the game writes the tooltip again while it is shown: with its post call, the words come back each time)
-				if not wordsFollow then AddWords(square) end
+				-- (the game writes the tooltip again while it is shown: with its post call, the words come back each time;
+				-- a game without it: written here)
+				if not wordsFollow and AddWords(square) then U.ShowTooltipAgain(GameTooltip) end
 			end)
-			button.wandererOurWords = spec.name
+			button.wandererOurWords = ns
 			button.wandererLive = true
 			-- (a controller: the bottom button uses the item, the top one takes it in hand, said under the window)
 			if ok then
@@ -672,13 +689,7 @@ function ns.NewInventory(spec)
 			if square.wandererItem then ns.ItemMenu(square, square.wandererItem) end
 			return true
 		end
-		-- An empty square still looks like a slot of a bag.
-		local ground = button:CreateTexture(nil, "BACKGROUND", nil, -6)
-		ground:SetAllPoints()
-		if not (ground.SetAtlas and pcall(ground.SetAtlas, ground, "bags-item-slot64")) then
-			ground:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-			ground:SetTexCoord(0.14, 0.86, 0.14, 0.86)
-		end
+		ns.SquareGround(button)
 		-- One sign per corner: the game's arrow or coin at the top left, your mark at the top right (a padlock, a grid
 		-- for your section, the auction house's, the banker's, an outfit's hanger or a quest's; a soft shadow keeps it read over a bright
 		-- icon), the item level at the bottom left, the game's count at the bottom right.
@@ -705,7 +716,7 @@ function ns.NewInventory(spec)
 		button.wandererLevel:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
 		-- (binds when equipped: a few quiet letters over the level, no glow)
 		button.wandererBoe = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-		button.wandererBoe:SetTextColor(Wanderer.Skin.COLORS.soft[1], Wanderer.Skin.COLORS.soft[2], Wanderer.Skin.COLORS.soft[3])
+		button.wandererBoe:SetTextColor(W.Skin.RGB("soft"))
 		-- (the free slots' square: how many, in its middle)
 		button.wandererFree = W.Skin.Text(button, "GameTooltipText", "soft")
 		button.wandererFree:SetPoint("CENTER", button, "CENTER", 0, 0)
@@ -729,7 +740,7 @@ function ns.NewInventory(spec)
 		pick.edges = W.Skin.Edges(pick, gold[1], gold[2], gold[3], 0.9)
 		pick.check = pick:CreateTexture(nil, "OVERLAY", nil, 2)
 		pick.check:SetSize(16, 16)
-		pick.check:SetPoint("BOTTOMRIGHT", pick, "BOTTOMRIGHT", 2, -2)
+		pick.check:SetPoint("BOTTOMRIGHT", pick, "BOTTOMRIGHT", 0, 0)
 		W.Skin.GlyphOn(pick.check, "check")
 		pick:SetScript("OnClick", function(frame) self.TogglePick(frame:GetParent().wandererItem, IsShiftKeyDown()) end)
 		W.Skin.ItemTooltip(pick, function(frame) return frame:GetParent().wandererLink end, "ANCHOR_RIGHT")
@@ -808,7 +819,7 @@ function ns.NewInventory(spec)
 					button.padTip = nil
 				end
 				-- (chosen by the controller right now: its press follows)
-				if W.Skin.PadRebind then W.Skin.PadRebind(button) end
+				W.Skin.PadRebind(button)
 			end
 		end
 		if SetItemButtonTexture then SetItemButtonTexture(button, info and Clean(info.iconFileID)) end
@@ -826,7 +837,7 @@ function ns.NewInventory(spec)
 		end
 		PaintQuest(button, item)
 		-- (an item new to WoW Forever: a blue ring inside its edge, Wanderer's own mark)
-		if W.Skin.FreshMark then W.Skin.FreshMark(button, item and item.id) end
+		W.Skin.FreshMark(button, item and item.id)
 		if button.SetReadable then button:SetReadable(info and Clean(info.isReadable)) end
 		if type(button.JunkIcon) == "table" then button.JunkIcon:SetShown(item and settings.junk and item.group == "junk" or false) end
 		if type(button.UpgradeIcon) == "table" then
@@ -842,9 +853,7 @@ function ns.NewInventory(spec)
 			button.wandererQuestShadow:ClearAllPoints()
 			button.wandererQuestShadow:SetPoint("TOPLEFT", button, "TOPLEFT", x + 1, -2)
 		end
-		local level = item and settings.itemLevel and item.kind == "gear" and item.level > 1 and item.level
-		button.wandererLevel:SetText(level and tostring(level) or "")
-		if level then button.wandererLevel:SetTextColor(U.QualityColor(item.quality)) end
+		local level = ns.PaintLevel(button.wandererLevel, item, settings)
 		local boe = item and item.boe and settings.boe ~= false
 		button.wandererBoe:SetText(boe and L.BOE or "")
 		if boe then
@@ -866,20 +875,39 @@ function ns.NewInventory(spec)
 	-- Items sold at the merchant, one by one (Wanderer does it); what is never sold left aside (ns.NeverSold), said
 	-- once the sale is accepted. The merchant buys back only the last twelve: more than that go in lots of twelve, a
 	-- click each (gray junk all at once), the question says so. dear: the reagents the auction house pays well (three
-	-- times the merchant, its price remembered) left aside and named, a box to sell them too. done(lot): after the yes,
-	-- with what was sold (a "no" keeps the selection).
+	-- times the merchant, its price remembered) left aside and named, a box to sell them too. What no merchant buys is
+	-- neither counted nor sent. done(lot): after the yes, with what was sold (a "no" keeps the selection).
 	local function Sell(items, done, dear)
-		local list, costly, aside = {}, {}, 0
+		local list, costly, aside, unsold = {}, {}, 0, 0
 		for _, item in ipairs(items) do
 			if ns.NeverSold(item.id) then
 				aside = aside + 1
 			else
-				local each = U.SellPrice(item.link or item.id) or 0
+				local each, count = U.SellPrice(item.link or item.id) or 0, item.count or 1
 				local entry = { bag = item.bag, slot = item.slot, id = item.id, name = item.name, quality = item.quality,
-					worth = each * (item.count or 1) }
+					count = count, worth = each * count }
 				local auction = dear and each > 0 and ns.AuctionPrice(item.link)
-				if auction and auction > each * DEAR then costly[#costly + 1] = entry else list[#list + 1] = entry end
+				if each == 0 then unsold = unsold + 1
+				elseif auction and auction > each * DEAR then costly[#costly + 1] = entry
+				else list[#list + 1] = entry end
 			end
+		end
+		-- The dear ones named, each once with how many in all, a long list cut short.
+		local function DearNames()
+			local names, counts = {}, {}
+			for _, entry in ipairs(costly) do
+				local name = entry.name ~= "" and entry.name or tostring(entry.id)
+				if not counts[name] then names[#names + 1] = name end
+				counts[name] = (counts[name] or 0) + entry.count
+			end
+			local more = #names - DEAR_NAMED
+			for index = #names, 1, -1 do
+				local name = names[index]
+				if index > DEAR_NAMED then names[index] = nil
+				elseif counts[name] > 1 then names[index] = L.ROOM_ITEM_COUNT:format(name, counts[name]) end
+			end
+			if more > 0 then names[#names + 1] = "+" .. more end
+			return table.concat(names, ", ")
 		end
 		-- What one click sells (with the dear ones or not): the lot, its worth, how many in all.
 		local function Lot(withCostly)
@@ -899,18 +927,18 @@ function ns.NewInventory(spec)
 		local function Words(withCostly)
 			local lot, worth, total = Lot(withCostly)
 			local words
-			local names = {}
-			for _, entry in ipairs(costly) do names[#names + 1] = entry.name ~= "" and entry.name or tostring(entry.id) end
-			if total == 0 then return L.SELL_DEAR_ONLY:format(table.concat(names, ", ")) end
+			if total == 0 then return L.SELL_DEAR_ONLY:format(DearNames()) end
 			if #lot < total then
 				words = L.SELL_CONFIRM_LOT:format(#lot, total, U.Coins(worth), BUYBACK)
 			elseif total > BUYBACK then
 				words = L.SELL_CONFIRM_MANY:format(total, U.Coins(worth), BUYBACK)
+			elseif total == 1 then
+				words = L.SELL_CONFIRM_ONE:format(U.Coins(worth))
 			else
 				words = L.SELL_CONFIRM:format(total, U.Coins(worth))
 			end
 			if costly[1] and not withCostly then
-				words = words .. "\n\n" .. L.SELL_DEAR:format(table.concat(names, ", "))
+				words = words .. "\n\n" .. L.SELL_DEAR:format(DearNames())
 			end
 			return words
 		end
@@ -923,7 +951,7 @@ function ns.NewInventory(spec)
 			if done then done(lot) end
 		end
 		if not (list[1] or costly[1]) then
-			if aside > 0 then W.Print(L.SKIPPED:format(aside)) end
+			if aside > 0 then W.Print(L.SKIPPED:format(aside)) elseif unsold > 0 then W.Print(L.SELL_NO_PRICE) end
 			return
 		end
 		if costly[1] then return ns.AskWithBox(Words, L.SELL_DEAR_INCLUDE, Accept) end
@@ -945,7 +973,7 @@ function ns.NewInventory(spec)
 		local items = section.items or {}
 		local byBag = settings.layout == "bags"
 		return {
-			key = key, title = section.title, count = section.count or #section.buttons, value = section.value, where = self.where,
+			key = key, title = section.title, count = section.held or section.count or #section.buttons, value = section.value, where = self.where,
 			shown = function() return self.shownKeys end, byBag = byBag, folded = ns.IsFolded(FoldKey(key)),
 			custom = custom,
 			fold = function() ns.ToggleFolded(FoldKey(key)) end,
@@ -1028,7 +1056,7 @@ function ns.NewInventory(spec)
 			end
 		end)
 		header:HookScript("OnEnter", function(frame)
-			if frame.gameHover then frame.ground:Show() else frame.ground:SetColorTexture(1, 1, 1, W.Skin.HOVER or 0.05) end
+			if frame.gameHover then frame.ground:Show() else frame.ground:SetColorTexture(1, 1, 1, W.Skin.HOVER) end
 			local gold = W.Skin.COLORS.gold
 			if not frame.gameSign then frame.chevron:SetVertexColor(gold[1], gold[2], gold[3]) end
 			-- (its title or its worth cut short for want of room: whole, under the mouse)
@@ -1060,7 +1088,7 @@ function ns.NewInventory(spec)
 		local left = 18 + 6 + U.Measure(header.count, "GetStringWidth", 0) + 16
 		local room = width - left - Right()
 		header.fullTitle, header.fullValue = nil, nil
-		if room < math.min(natural, TITLE_LEAST * 2) and plain ~= value then
+		if room < natural and plain ~= value then
 			header.value:SetText(plain)
 			header.fullValue = value
 			room = width - left - Right()
@@ -1073,11 +1101,10 @@ function ns.NewInventory(spec)
 		end
 	end
 
-	-- Sections of squares, row by row; returns the height used.
-	local function Layout(sections, settings)
-		local size, columns = settings.iconSize, settings.columns
+	-- Sections of squares, row by row (columns: squares a row; lineWidth: a title's line); returns the height used.
+	local function Layout(sections, settings, columns, lineWidth)
+		local size = settings.iconSize
 		local y, used = 0, 0
-		local lineWidth = math.max(columns * (size + GAP) - GAP, 260)
 		for _, section in ipairs(sections) do
 			local folded = section.key and section.title and ns.IsFolded(FoldKey(section.key))
 			-- (the free slots' square has no title: its count is in it)
@@ -1091,7 +1118,7 @@ function ns.NewInventory(spec)
 					value = value .. (value ~= "" and "   " or "") .. W.Skin.Colorize(L.AUCTION_VALUE:format(U.Coins(section.auctionValue)), "blue")
 				end
 				-- (the game look: the game's plus and minus, its own colors; else Wanderer's chevron)
-				header.gameSign = header.gameLook and W.Skin.FoldSign and W.Skin.FoldSign(header.chevron, folded) or nil
+				header.gameSign = header.gameLook and W.Skin.FoldSign(header.chevron, folded) or nil
 				if header.gameSign then
 					header.chevron:SetVertexColor(1, 1, 1)
 				else
@@ -1138,6 +1165,26 @@ function ns.NewInventory(spec)
 	-- The window's width for a number of squares a row (its margins in).
 	local function WidthFor(columns, settings)
 		return columns * (settings.iconSize + GAP) - GAP + (W.Skin.Margin() + 8) * 2
+	end
+
+	-- The squares a row holds: yours, or as many as fit when the heading and the footer need a wider window (no empty
+	-- band beside them). Judged as the window opens or your numbers change, never while it is open: nothing moves to
+	-- another place as you sell.
+	local fitted
+	local function Columns(settings, need)
+		local step = settings.iconSize + GAP
+		local asked = settings.columns .. ":" .. step
+		if not (fitted and fitted.asked == asked) then
+			fitted = { asked = asked, columns = math.max(settings.columns, math.min(MAX_COLUMNS, math.floor((need + GAP) / step))) }
+		end
+		return fitted.columns
+	end
+
+	-- The height the sections may take on this screen: past it they scroll, the squares and the words at their size.
+	local function MostHeight(around, settings)
+		local screen = UIParent:GetHeight()
+		if type(screen) ~= "number" or screen <= SCREEN_ROOM then return math.huge end
+		return math.max(HEADER_ROOM + settings.iconSize, math.floor((screen - SCREEN_ROOM) / W.Skin.WindowScale()) - around)
 	end
 
 	-- Places that hold while the window is open: each item keeps its rank (the same item in the same slot) in its
@@ -1244,10 +1291,13 @@ function ns.NewInventory(spec)
 			for _, item in ipairs(items) do byBag[item.bag] = byBag[item.bag] or {} byBag[item.bag][item.slot] = item end
 			for _, bag in ipairs(containers) do
 				if (slotsOf[bag] or 0) > 0 then
-					local section = { key = "bag:" .. bag, title = spec.nameOf(bag), buttons = {} }
+					-- (held: its items, for its card; its title counts its slots)
+					local section = { key = "bag:" .. bag, title = spec.nameOf(bag), buttons = {}, held = 0 }
 					for slot = 1, slotsOf[bag] do
 						local button = Button(bag, slot)
-						Paint(button, byBag[bag] and byBag[bag][slot], settings, query)
+						local item = byBag[bag] and byBag[bag][slot]
+						if item then section.held = section.held + 1 end
+						Paint(button, item, settings, query)
 						section.buttons[#section.buttons + 1] = button
 					end
 					sections[#sections + 1] = section
@@ -1279,7 +1329,7 @@ function ns.NewInventory(spec)
 					order[#order + 1] = kind
 				end
 			end
-			if ns.ArrangeSections then order = ns.ArrangeSections(self.where, order) end
+			order = ns.ArrangeSections(self.where, order)
 			local held = {} -- the empty slots keeping an item's place in its section
 			for _, kind in ipairs(order) do
 				local entries, real = byKind[kind] or {}, {}
@@ -1342,7 +1392,6 @@ function ns.NewInventory(spec)
 		for _, section in ipairs(sections) do
 			if section.title then self.shownKeys[#self.shownKeys + 1] = section.key end
 		end
-		local height = sections[1] and Layout(sections, settings) or settings.iconSize
 		if not sections[1] then for index = 1, #headers do headers[index]:Hide() end end
 		-- The items as drawn, in their order (Shift+click chooses a run of them).
 		shown = {}
@@ -1365,7 +1414,7 @@ function ns.NewInventory(spec)
 			freeText:SetText(W.Skin.Colorize(L.FREE_SLOTS:format(plainFree), "warn"))
 			local cheapest = ns.Cheapest(items)
 			if cheapest[1] then
-				roomTip = { L.ROOM_TITLE, { L.ROOM_DESC, 0.8, 0.8, 0.8 } }
+				roomTip = { L.ROOM_TITLE, { L.ROOM_DESC, W.Skin.RGB("soft") } }
 				for _, item in ipairs(cheapest) do
 					local name = item.count > 1 and L.ROOM_ITEM_COUNT:format(item.name, item.count) or item.name
 					roomTip[#roomTip + 1] = name .. U.SEPARATOR .. U.Coins(item.value)
@@ -1382,10 +1431,12 @@ function ns.NewInventory(spec)
 		self.PlaceFooter()
 		-- (that line kept for after a search; a search going on: its line instead)
 		self.lastFree = freeText:GetText()
+		self.freeWidth = math.max(FREE_LEAST, math.ceil(U.Measure(freeText, "GetStringWidth", FREE_LEAST)) + 2)
 		if (searchBox:GetText() or "") ~= "" then self.Search(true) end
-		local width = math.max(settings.columns * (settings.iconSize + GAP) - GAP, 260, self.BarWidth() - margin * 2,
-			self.FooterWidth())
-		content:SetSize(width, height)
+		local need = math.max(260, self.BarWidth() - margin * 2, self.FooterWidth())
+		local columns = Columns(settings, need)
+		local width = math.max(columns * (settings.iconSize + GAP) - GAP, need)
+		local height = sections[1] and Layout(sections, settings, columns, width) or settings.iconSize
 		-- A character who never marked anything: how, said over the footer (gone once the window closes).
 		local hintRoom = 0
 		if hintText then
@@ -1393,7 +1444,7 @@ function ns.NewInventory(spec)
 			hintText:SetShown(showHint)
 			if showHint then
 				-- (a controller in hand: its own button named)
-				hintText:SetText(U and U.UsingPad and U.UsingPad() and L.MARK_HINT_PAD or L.MARK_HINT)
+				hintText:SetText(U.UsingPad() and L.MARK_HINT_PAD or L.MARK_HINT)
 				hintText:SetWidth(width)
 				hintRoom = U.Measure(hintText, "GetStringHeight", 12) + 6
 				hintShown = true
@@ -1404,18 +1455,25 @@ function ns.NewInventory(spec)
 			bar:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + BOTTOM_ROOM + hintRoom)
 		end
 		local barHeight = bar and self.LayoutBar(width) or 0
-		local fullHeight = height + TopRoom() + BOTTOM_ROOM + hintRoom + barHeight + margin * 2
-		window:SetSize(width + margin * 2, fullHeight)
+		local around = TopRoom() + BOTTOM_ROOM + hintRoom + barHeight + margin * 2
+		local seen = math.min(height, MostHeight(around, settings))
+		self.barRoom = seen < height and W.Skin.SCROLL_WIDTH + 4 or 0
+		area:SetSize(width, seen)
+		scrolling.step = (settings.iconSize + GAP) * 2
+		area:SetTotal(height, seen)
+		if bar then bar:SetWidth(width + self.barRoom) end
+		local fullWidth, fullHeight = width + self.barRoom + margin * 2, seen + around
+		window:SetSize(fullWidth, fullHeight)
 		-- (widened by its corner: from six squares a row, or what its heading and footer need, to sixteen; its
 		-- height its own)
 		if window.SetResizeBounds then
-			local least = math.max(WidthFor(MIN_COLUMNS, settings), math.max(260, self.BarWidth() - margin * 2, self.FooterWidth()) + margin * 2)
-			pcall(window.SetResizeBounds, window, least, fullHeight, math.max(WidthFor(MAX_COLUMNS, settings), width + margin * 2), fullHeight)
+			local least = math.max(WidthFor(MIN_COLUMNS, settings), need + margin * 2) + self.barRoom
+			pcall(window.SetResizeBounds, window, least, fullHeight, math.max(WidthFor(MAX_COLUMNS, settings) + self.barRoom, fullWidth), fullHeight)
 		end
 		self.ChainLinks()
 		W.Skin.Get(window):Layout()
 		-- (the square under a still mouse, its content changed: its tooltip read again)
-		if W.Skin.RefreshHover then W.Skin.RefreshHover(window) end
+		W.Skin.RefreshHover(window)
 	end
 
 	-- The room the title and the links shown take on the window's first line (the margins included).
@@ -1429,12 +1487,13 @@ function ns.NewInventory(spec)
 		return total + title + count + W.Skin.Margin() * 2 + 30 + 12 + (window.help and 24 or 0) + (self.cogRoom or 0)
 	end
 
-	-- The room the footer needs: its pieces (the sorting, the arrangement or its own tools), a short free line, the gold.
+	-- The room the footer needs: its pieces (the sorting, the arrangement or its own tools), the free slots' line (a
+	-- search's own words aside), the gold.
 	function self.FooterWidth()
 		local used = 0
 		for _, piece in ipairs(self.FooterPieces()) do used = used + (piece:GetWidth() or 0) + 8 end
 		local money = moneyText and U.Measure(moneyText, "GetStringWidth", 0) or 0
-		return used + 4 + 56 + 12 + money
+		return used + 4 + (self.freeWidth or FREE_LEAST) + 12 + money
 	end
 
 	-- The links shown, right to left from the "?" and the cross, without a gap for the hidden ones.
@@ -1442,7 +1501,7 @@ function ns.NewInventory(spec)
 		-- The game look: the title in the game's bar, the links and the selection's button are the game's buttons, on
 		-- a line of their own: the links on its left (as they read), the selection's button alone on its right, the
 		-- search the whole width under them.
-		local game = W.Skin.GameWindows and W.Skin.GameWindows() and window and window.titleText and searchBox
+		local game = W.Skin.GameWindows() and window and window.titleText and searchBox
 		if game then
 			local inset = W.Skin.Margin() + 8
 			local previous
@@ -1584,26 +1643,22 @@ function ns.NewInventory(spec)
 		self.Refresh()
 	end
 
+	-- What went (sold by lots of twelve, deposited until the bank is full) let go, the rest still chosen for the next
+	-- click.
+	local function Unpick(list)
+		for _, entry in ipairs(list) do picked[Key(entry)] = nil end
+		if next(picked) then self.Refresh() else Clear() end
+	end
+
 	-- What the bar offers, in two lines: what can be done here first (at a merchant, the banker, the auction
 	-- house), then your say over the items, always.
 	local ACTIONS = {
 		-- (sold: the selection cleared once the sale is accepted)
 		{ key = "sell", group = "here", label = "SELL", when = function() return W.IsMerchantOpen() end,
-			tip = "ACT_SELL_DESC", keep = true, run = function(list)
-				-- (sold by lots of twelve: those sold let go, the rest still chosen for the next click)
-				Sell(list, function(lot)
-					for _, entry in ipairs(lot) do picked[Key(entry)] = nil end
-					if next(picked) then self.Refresh() else Clear() end
-				end)
-			end },
-		-- (deposited: what really went in let go, the rest, a full bank's, still chosen)
+			tip = "ACT_SELL_DESC", keep = true, run = function(list) Sell(list, Unpick) end },
+		-- (deposited: what really went in let go)
 		{ key = "deposit", group = "here", label = "ACT_DEPOSIT", when = function() return ns.AtBank() end, keep = true,
-			run = function(list)
-				ns.DepositChosen(list, function(moved)
-					for _, entry in ipairs(moved) do picked[Key(entry)] = nil end
-					if next(picked) then self.Refresh() else Clear() end
-				end)
-			end },
+			run = function(list) ns.DepositChosen(list, Unpick) end },
 		{ key = "search", group = "here", label = "ACT_SEARCH", when = function(count)
 				local frame = _G.AuctionHouseFrame
 				local api = ns.Auction()
@@ -1627,8 +1682,10 @@ function ns.NewInventory(spec)
 		end
 		local count = 0
 		for _ in pairs(picked) do count = count + 1 end
-		bar.count:SetText(count > 0 and L.PICKED:format(count) or (U.UsingPad and U.UsingPad()) and L.PICK_HINT_PAD or L.PICK_HINT)
-		local x, y, line, group = 0, 24, 26, nil
+		bar.count:SetText(count > 0 and L.PICKED:format(count) or U.UsingPad() and L.PICK_HINT_PAD or L.PICK_HINT)
+		-- (its words beside All and None, on as many lines as they need)
+		bar.count:SetWidth(math.max(60, width - (bar.all:GetWidth() or 0) - (bar.none:GetWidth() or 0) - 12))
+		local x, y, line, group = 0, math.max(24, 12 + math.ceil(U.Measure(bar.count, "GetStringHeight", 12))), 26, nil
 		for _, action in ipairs(ACTIONS) do
 			local link = bar.links[action.key]
 			local show = not action.when or action.when(count) or false
@@ -1658,6 +1715,8 @@ function ns.NewInventory(spec)
 		bar.rule:SetPoint("TOPRIGHT")
 		bar.count = W.Skin.Text(bar, "GameTooltipTextSmall", "label")
 		bar.count:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -6)
+		bar.count:SetJustifyH("LEFT")
+		bar.count:SetWordWrap(true)
 		bar.none = W.Skin.SmallButton(bar, L.SELECT_NONE, Clear)
 		bar.none:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -2)
 		bar.all = W.Skin.SmallButton(bar, L.SELECT_ALL, function()
@@ -1764,7 +1823,7 @@ function ns.NewInventory(spec)
 		local previous
 		-- (the game look: the arrangement's tabs, the game's, first and standing on the window's bottom edge; what
 		-- follows them at its own height)
-		local onEdge = W.Skin.GameWindows and W.Skin.GameWindows()
+		local onEdge = W.Skin.GameWindows()
 		local pieces = self.FooterPieces()
 		if onEdge and layoutPair:IsShown() then
 			for index, piece in ipairs(pieces) do
@@ -1805,7 +1864,7 @@ function ns.NewInventory(spec)
 		-- How full, beside the title: quiet.
 		countText = W.Skin.Text(window, "GameTooltipTextSmall", "muted")
 		-- (the game look: the title is in the game's bar, so the count takes its place, over the first button)
-		if W.Skin.GameWindows and W.Skin.GameWindows() then countText:SetPoint("BOTTOMLEFT", title, "BOTTOMLEFT", 0, 1)
+		if W.Skin.GameWindows() then countText:SetPoint("BOTTOMLEFT", title, "BOTTOMLEFT", 0, 1)
 		else countText:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1) end
 		-- What can be done here, said once: a "?" by the cross (by the cog, when Wanderer draws one), Wanderer's
 		-- heading corner.
@@ -1817,12 +1876,12 @@ function ns.NewInventory(spec)
 			-- (with a controller: spec.helpPad, its buttons instead of the mouse's)
 			if help and spec.helpPad then
 				help:HookScript("OnEnter", function(frame)
-					if U.UsingPad and U.UsingPad() then W.Skin.ShowTip(frame, spec.helpPad, "ANCHOR_BOTTOM") end
+					if U.UsingPad() then W.Skin.ShowTip(frame, spec.helpPad, "ANCHOR_BOTTOM") end
 				end)
 			end
 		end
 		-- Its links, right to left from the "?": only what depends on where you are.
-		if spec.padClose and W.Skin.PadWindow then W.Skin.PadWindow(window, { closeBinding = spec.padClose }) end
+		if spec.padClose then W.Skin.PadWindow(window, { closeBinding = spec.padClose }) end
 		if spec.actions then spec.actions(window, function(link) links[#links + 1] = link end) end
 		self.ChainLinks()
 		-- Choosing several items (or one) to act on them together, without Alt: a button of its own, beside
@@ -1859,8 +1918,10 @@ function ns.NewInventory(spec)
 			searchBox:SetPoint("RIGHT", window, "RIGHT", -margin, 0)
 		end
 		self.ChainLinks()
-		content = CreateFrame("Frame", nil, window)
-		content:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -(margin + TopRoom()))
+		-- (more than the screen holds, the bank's tabs all together: they scroll, two rows a notch)
+		area = W.Skin.Scroller(window, scrolling)
+		area:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -(margin + TopRoom()))
+		content = area.canvas
 		CreateFooter(margin)
 		if spec.footTools then spec.footTools(window, function(tool) footTools[#footTools + 1] = tool end) end
 		if spec.markHint then
@@ -1875,7 +1936,7 @@ function ns.NewInventory(spec)
 		local function ColumnsAt(width)
 			local settings = ns.Settings()
 			if not settings then return nil end
-			local columns = math.floor((width - margin * 2 + GAP) / (settings.iconSize + GAP))
+			local columns = math.floor((width - (self.barRoom or 0) - margin * 2 + GAP) / (settings.iconSize + GAP))
 			return W.Skin.Within(columns, MIN_COLUMNS, MAX_COLUMNS)
 		end
 		rowsText = W.Skin.Text(window, "GameTooltipTextSmall", "muted")
@@ -1900,14 +1961,17 @@ function ns.NewInventory(spec)
 			end,
 		})
 		window:HookScript("OnShow", function(frame)
-			frame:SetScale(W.Skin.FitScale(frame))
+			-- (drawn first: its scale is judged by its size now)
 			self.Refresh()
+			frame:SetScale(W.Skin.FitScale(frame))
 			if spec.onShow then spec.onShow() end
 		end)
 		window:HookScript("OnHide", function()
 			-- Closed: the selection ends, the places are ranked anew at the next opening.
 			if selecting then self.SetSelecting(false) end
 			self.ResetPlaces()
+			fitted = nil
+			area.offset = 0 -- (from the top at the next opening)
 			-- (the Alt+click line seen once: not again)
 			if hintShown then ns.MarkHintSeen() end
 			-- Closed: the new items are new no more.
@@ -1926,7 +1990,7 @@ function ns.NewInventory(spec)
 		end
 		self.window = window
 		self.PlaceFooter = function() PlaceFooter(margin) end
-		self.parts = { pair = layoutPair, sort = sortButton, count = countText, free = freeText, headers = headers, rows = rowsText }
+		self.parts = { area = area, pair = layoutPair, sort = sortButton, count = countText, free = freeText, headers = headers, rows = rowsText }
 	end
 
 	local function Window()

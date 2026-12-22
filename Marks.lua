@@ -185,8 +185,10 @@ end
 -- What the auction house was seen asking for an item: its price (copper) and how many days ago. Wanderer
 -- Auction's memory first, else Auctionator's.
 function ns.AuctionPrice(link)
-	if type(WandererAuction) == "table" and WandererAuction.Price and link then
-		local price, age = WandererAuction.Price(link)
+	-- (Auction switched off: its prices are not told)
+	local own = ns.Auction()
+	if own and own.Price and link then
+		local price, age = own.Price(link)
 		if price then return price, age end
 	end
 	local api = type(Auctionator) == "table" and Auctionator.API and Auctionator.API.v1
@@ -307,17 +309,21 @@ function ns.FreeMany(ids)
 	Changed()
 end
 
+local NAME_MOST = 32 -- letters in a section's name
+-- The section of yours that has this name (accents and capitals aside), as you wrote it.
 local function Exists(name, except)
+	local folded = U.Fold(name)
 	for _, section in ipairs(DB().sections) do
-		if section ~= except and section:lower() == name:lower() then return true end
+		if section ~= except and U.Fold(section) == folded then return section end
 	end
-	return false
 end
 
--- A new section (an item put in it at once, when one was chosen). The name comes trimmed from AskText.
+-- A new section (an item put in it at once, when one was chosen); a name you have already: put in that one. The name
+-- comes trimmed from AskText.
 local function AddSection(name, id)
-	if Exists(name) then return end
-	table.insert(DB().sections, name)
+	local kept = Exists(name)
+	if not kept then table.insert(DB().sections, name) end
+	name = kept or name
 	if type(id) == "table" then
 		ns.PlaceMany(id, name)
 	elseif id then
@@ -333,7 +339,11 @@ local FOLD_PREFIXES = { "", ns.BANK_FOLD }
 
 local function RenameSection(old, new)
 	-- (its own name in other capitals: allowed)
-	if new == "" or new == old or Exists(new, old) then return end
+	if new == "" or new == old then return end
+	local taken = Exists(new, old)
+	if taken then
+		return W.Toast(L.TITLE, L.SECTION_EXISTS:format(taken), { tone = "bad", duration = 4, id = "section-exists" })
+	end
 	local db = DB()
 	for index, section in ipairs(db.sections) do
 		if section == old then db.sections[index] = new end
@@ -388,11 +398,15 @@ function ns.ToggleFolded(key)
 end
 
 -- The questions: a name to give (a new section, a section renamed), a section to remove.
-local function NewSection(id)
-	W.Skin.AskText(L.SECTION_NEW_PROMPT, "", function(text) AddSection(text, id) end)
+-- (done: once the name is given; the question let go changes nothing)
+local function NewSection(id, done)
+	W.Skin.AskText(L.SECTION_NEW_PROMPT, "", function(text)
+		AddSection(text, id)
+		if done then done() end
+	end, NAME_MOST)
 end
 local function RenameSectionAsk(name)
-	W.Skin.AskText(L.SECTION_RENAME_PROMPT, name, function(text) RenameSection(name, text) end)
+	W.Skin.AskText(L.SECTION_RENAME_PROMPT, name, function(text) RenameSection(name, text) end, NAME_MOST)
 end
 local function RemoveSectionAsk(name)
 	W.Skin.Ask(L.SECTION_REMOVE_CONFIRM:format(name), function() RemoveSection(name) end)
@@ -470,16 +484,20 @@ function ns.PinSection(where, key)
 	ns.RefreshAll()
 end
 
--- One place up (delta -1) or down (1) among the sections shown (shown: their keys, in order), within the
--- pinned ones or within the others. Returns true when it moved.
-function ns.MoveSection(where, key, delta, shown)
+-- The sections shown a section moves among: the pinned ones, or the others; its place there (nil: not shown).
+local function Group(where, key, shown)
 	local order, pinned = Orders(where)
-	local isPinned = IndexOf(pinned, key) ~= nil
-	local group = {}
+	local isPinned, group = IndexOf(pinned, key) ~= nil, {}
 	for _, other in ipairs(shown or {}) do
 		if (IndexOf(pinned, other) ~= nil) == isPinned then group[#group + 1] = other end
 	end
-	local from = IndexOf(group, key)
+	return group, IndexOf(group, key), isPinned, order, pinned
+end
+
+-- One place up (delta -1) or down (1) among the sections shown (shown: their keys, in order), within the
+-- pinned ones or within the others. Returns true when it moved.
+function ns.MoveSection(where, key, delta, shown)
+	local group, from, isPinned, order, pinned = Group(where, key, shown)
 	local to = from and from + delta
 	if not (to and group[to]) then return false end
 	group[from], group[to] = group[to], group[from]
@@ -491,13 +509,7 @@ end
 
 -- Whether it can move one place that way (the first can not go up...).
 function ns.CanMoveSection(where, key, delta, shown)
-	local _, pinned = Orders(where)
-	local isPinned = IndexOf(pinned, key) ~= nil
-	local group = {}
-	for _, other in ipairs(shown or {}) do
-		if (IndexOf(pinned, other) ~= nil) == isPinned then group[#group + 1] = other end
-	end
-	local from = IndexOf(group, key)
+	local group, from = Group(where, key, shown)
 	return from ~= nil and group[from + delta] ~= nil
 end
 
@@ -567,7 +579,7 @@ local lastMenu = 0
 local function MarkSign(mark)
 	if not mark then return { glyph = "close" } end
 	if mark == "junk" then return { atlas = JUNK_ATLAS, file = JUNK_FILE } end
-	return { file = (ns.MARK_SIGNS or {})[mark] }
+	return { file = ns.MARK_SIGNS[mark] }
 end
 
 -- What the card's list offers: the item's other choices, or (inSections) the sections to put it in.
@@ -609,7 +621,7 @@ local function Entries(item, inSections)
 		list[#list + 1] = { text = L.SEARCH_AUCTION, run = Close(function() WandererAuction.Search(item.name) end) }
 	end
 	-- With a controller: what Shift and Ctrl do with a mouse (the stack shared, tried on, said in the chat).
-	if U.UsingPad and U.UsingPad() then
+	if U.UsingPad() then
 		local count = item.info and tonumber(U.Clean(item.info.stackCount)) or 1
 		local split = _G.C_Container and _G.C_Container.SplitContainerItem
 		if count > 1 and split and item.bag and item.slot and not InCombatLockdown() then
@@ -622,7 +634,7 @@ local function Entries(item, inSections)
 				end, 4)
 			end) }
 		end
-		if item.link and W.Skin.PadLinkRows then
+		if item.link then
 			for _, row in ipairs(W.Skin.PadLinkRows(item.link, card.owner)) do list[#list + 1] = { text = row.text, run = Close(row.onClick) } end
 		end
 	end
@@ -655,7 +667,7 @@ function ns.FillCard()
 			run = function() SetMarkTo(item.id, spec.mark or nil) end }
 	end
 	card:Fill({ title = item.name ~= "" and item.name or U.LinkName(item.link) or L.TITLE, quality = item.quality or 1,
-		icon = U.Clean(item.info and item.info.iconFileID) or U.Safe(C_Item and C_Item.GetItemIconByID, item.id),
+		icon = U.Clean(item.info and item.info.iconFileID) or U.ItemIcon(item.id),
 		now = now, tiles = tiles, rows = Entries(item, card.inSections), keys = L.MARK_KEYS })
 end
 
@@ -728,7 +740,7 @@ local function FillSection(info)
 		rows[#rows + 1] = { text = L.CARD_RENAME, run = Close(function() RenameSectionAsk(info.custom) end) }
 		rows[#rows + 1] = { text = L.CARD_REMOVE, role = "bad", run = Close(function() RemoveSectionAsk(info.custom) end) }
 	end
-	local now = L.CARD_ITEMS:format(info.count or 0)
+	local now = U.Plural(info.count or 0, L.CARD_ITEM, L.CARD_ITEMS)
 	if (info.value or 0) > 0 then now = now .. U.SEPARATOR .. L.CARD_WORTH:format(U.Coins(info.value)) end
 	sectionCard:Fill({ title = info.title, now = now, tiles = tiles, rows = rows, keys = L.CARD_KEYS })
 end
@@ -770,7 +782,7 @@ function ns.SectionsMenu(owner, ids, done)
 	for _, name in ipairs(DB().sections) do
 		rows[#rows + 1] = { text = name, glyph = "chevron", onClick = function() ns.PlaceMany(ids, name) done() end }
 	end
-	rows[#rows + 1] = { text = L.SECTION_NEW, glyph = "plus", onClick = function() NewSection(ids) done() end }
+	rows[#rows + 1] = { text = L.SECTION_NEW, glyph = "plus", onClick = function() NewSection(ids, done) end }
 	rows[#rows + 1] = { text = L.SECTION_LEAVE, glyph = "close", onClick = function() ns.PlaceMany(ids, nil) done() end }
 	W.Skin.ActionCard(owner, { title = L.MARK_SECTION, rows = rows })
 end
@@ -811,22 +823,22 @@ local function CoverSellAllJunk()
 	Shown()
 end
 
--- How many of an item your own bank held when last seen (0: none, or never seen).
+-- How many of an item your own bank held when last seen (0: none, never seen, or Wanderer's bank off: what it kept is
+-- no longer brought up to date).
 local function BankHas(id)
-	local counts = id and ns.SavedBankCounts and ns.SavedBankCounts() or {}
-	return counts[id] or 0
+	local settings = ns.Settings()
+	if not (id and ns.On() and settings.bank) then return 0 end
+	return ns.SavedBankCounts()[id] or 0
 end
 
 function ns.InitMarks()
 	-- For Wanderer Auction: what you keep, what you set aside for the auction house.
 	WandererBags = type(WandererBags) == "table" and WandererBags or {}
 	-- (Bags off: nothing set aside for the auction house, nothing made junk; what guards an item still answers)
-	WandererBags.Marks = { IsKept = ns.IsKept, IsForBank = ns.IsForBank,
+	WandererBags.Marks = { IsKept = ns.IsKept,
 		AuctionPrice = function(link) if ns.On() then return ns.AuctionPrice(link) end end,
 		-- (never offered at the auction house: kept or an outfit's piece; a section's items may be posted)
 		NotForAuction = ns.AuctionGuarded,
-		-- (in one of your sections: Wanderer Auction leaves it aside when selling everything)
-		InSection = function(id) return ns.Placed(id) ~= nil end,
 		-- (marked junk now: what Wanderer Auction made junk stays so only while this mark does; Bags off: nil, unknown)
 		IsJunk = function(id)
 			if not ns.On() then return nil end
@@ -844,18 +856,17 @@ function ns.InitMarks()
 			db.madeJunk[id] = true
 			return true
 		end,
-		-- For Wanderer Outfits: an outfit's piece (never sold), what your bank held.
-		InOutfit = function(id) return ns.InOutfit(id) ~= nil end,
+		-- For Wanderer Outfits: what your bank held.
 		BankHas = BankHas }
 	-- (Wanderer Outfits says when its outfits change; at the banker, it asks for an outfit's pieces)
 	WandererBags.OutfitsChanged = function() ns.OutfitsChanged() end
 	-- (Wanderer Auction's banker waits while the bags move items one by one)
-	WandererBags.Moving = function() return ns.Moving and ns.Moving() or false end
+	WandererBags.Moving = function() return ns.Moving() end
 	-- (Wanderer Professions: your other characters holding an item)
-	-- (Bags switched off: nothing said, nothing done)
-	WandererBags.Carriers = function(id) return ns.On() and ns.Carriers and ns.Carriers(id) or {} end
-	WandererBags.AtBank = function() return ns.On() and ns.AtBank and ns.AtBank() or false end
-	WandererBags.TakeFromBank = function(wants) return ns.On() and ns.TakeFromBank and ns.TakeFromBank(wants) or false end
+	-- (Bags switched off: nothing said, nothing done; that option off: no longer counted, nothing said either)
+	WandererBags.Carriers = function(id) return ns.CountsOthers() and ns.Carriers(id) or {} end
+	WandererBags.AtBank = function() return ns.On() and ns.AtBank() end
+	WandererBags.TakeFromBank = function(wants) return ns.On() and ns.TakeFromBank(wants) end
 	CoverSellAllJunk()
 	-- The game's own modified click on an item also says it: Alt over one of our squares opens the menu (a left
 	-- click only: Alt and a right click uses the item on yourself, the game's).
@@ -877,7 +888,7 @@ function ns.InitMarks()
 		if ns.Mark(id) ~= "junk" then return nil end
 		-- (made junk by Wanderer Auction, common or better: only by your click, Auction there or not)
 		local made = DB().madeJunk
-		if W.JUNK_ASK and type(made) == "table" and made[id] and (tonumber(quality) or 0) > 0 then return "ask" end
+		if type(made) == "table" and made[id] and (tonumber(quality) or 0) > 0 then return "ask" end
 		return true
 	end)
 end
@@ -902,7 +913,8 @@ function ns.Verdict(item)
 	if mark == "keep" or ns.Placed(id) then Add(true, L.VERDICT_KEPT, 80, true) end
 	if mark == "auction" then Add(true, L.VERDICT_FOR_AUCTION, 50, true) end
 	if mark == "bank" then Add(true, L.VERDICT_FOR_BANK, 50, true) end
-	if mark == "junk" then Add(false, L.VERDICT_MARKED_JUNK, 30, true) end
+	-- (Bags off: nothing is junk by your mark any more)
+	if mark == "junk" and ns.On() then Add(false, L.VERDICT_MARKED_JUNK, 30, true) end
 	local pieces = ns.InOutfit(id)
 	if pieces then Add(true, L.VERDICT_OUTFIT:format(table.concat(pieces, ", ")), 80) end
 	return reasons

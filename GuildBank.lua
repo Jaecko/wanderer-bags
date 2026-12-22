@@ -16,13 +16,13 @@ local L = ns.L
 local W = Wanderer
 local U = W and W.Util
 local Safe, Clean = U and U.Safe, U and U.Clean
-local Fold = U and U.Fold or string.lower
+local Fold = U and U.Fold
 
 local SLOTS = 98 -- a tab's squares
 local PER_GROUP, ROWS = 14, 7 -- the game draws them in seven groups of two columns of seven
 local GAP, GROUP_GAP = 4, 10
 local TAB_WIDTH, TAB_HEIGHT = 240, 32 -- the tabs' rail at most, a row at most
-local RAIL_LEAST, RAIL_FIRST, ROW_LEAST = 170, 176, 30
+local ROW_LEAST = 30
 local ROW_MOST = 56
 local HOME_ROOM = 30 + 7 * 36 + 6 * 4 + 12 -- the pages' room at the first size
 local SQUARE_LEAST, SQUARE_MOST = 26, 64
@@ -30,7 +30,6 @@ local TOP_ROOM = 104 -- from the heading's margin to where the pages begin
 local FOOT = 34
 -- (the game look: the heading in the game's bar, the chips on the cog's line, all under them that much higher)
 local GAME_LIFT = 50
-local function GameLook() return W.Skin.GameWindows and W.Skin.GameWindows() end
 -- How much taller the lines of these fonts stand than at the game's own size (the size of words chosen in Wanderer).
 local function Grown(...)
 	local Skin, grown = W.Skin, 0
@@ -38,9 +37,8 @@ local function Grown(...)
 	return grown
 end
 -- The heading's two lines (not in the game's look, which puts the title in its bar) and a tab's two, taller with the words.
-local function HeadGrown() return GameLook() and 0 or Grown("GameTooltipTextSmall", "GameFontNormalLarge") end
+local function HeadGrown() return W.Skin.GameWindows() and 0 or Grown("GameTooltipTextSmall", "GameFontNormalLarge") end
 local function RowLeast() return ROW_LEAST + Grown("GameFontNormal", "GameTooltipTextSmall") end
-local LOG_ROW = 20
 local DRAW_DELAY = 0.05
 
 -- What a client with a guild bank has (any one missing: no guild bank here, nothing wakes).
@@ -76,9 +74,10 @@ local buying = false
 local answered = {} -- tab -> the game has told its items (and the withdrawals left) since the visit began
 local awaiting = {} -- "log:<tab>" / "money" / "text:<tab>" -> asked of the game, its answer not here yet
 local heldFromGuild = false -- the item in hand was taken from the guild bank (a move inside it, not a deposit)
-local squares, rows, logRows = {}, {}, {}
+local squares, rows = {}, {}
 local laidKey -- the squares' size and gaps laid out last
 local drawSoon
+local wantedSeen -- the window the settings wanted when last looked at, this visit (GuildRefresh)
 
 local function Settings() return ns.Settings() end
 
@@ -94,7 +93,8 @@ local function Choose(wanderer)
 		local settings = Settings()
 		if settings then settings.guildBank = wanderer and true or false end
 	end
-	if W.ChangeEverywhere then W.ChangeEverywhere(Set) else Set() end
+	W.ChangeEverywhere(Set)
+	wantedSeen = Wanted()
 end
 
 -- The tabs ------------------------------------------------------------------------------------------------------
@@ -107,7 +107,8 @@ local function Current() return Clean(Call("GetCurrentGuildBankTab")) or 1 end
 local function TabInfo(tab)
 	local name, icon, view, deposit, withdrawals, left = Call("GetGuildBankTabInfo", tab)
 	name = Clean(name)
-	return { tab = tab, name = name or L.GUILD_TAB:format(tab), icon = Clean(icon), view = Clean(view) and true or false,
+	-- (a log's line without its tab: the game did not say which)
+	return { tab = tab, name = name or tab and L.GUILD_TAB:format(tab) or "?", icon = Clean(icon), view = Clean(view) and true or false,
 		deposit = Clean(deposit) and true or false, withdrawals = Clean(withdrawals) or 0, left = Clean(left) or 0 }
 end
 ns.GuildTabInfo = TabInfo
@@ -153,7 +154,6 @@ local function TakeRefusal(info, toBags)
 	if info.withdrawals == 0 then return L.GUILD_NO_WITHDRAW end
 	if toBags and info.left == 0 then return L.GUILD_NONE_LEFT end
 end
-ns.GuildTakeRefusal = TakeRefusal
 
 local function Refuse(words)
 	W.Toast(L.GUILD_BANK, words, { tone = "bad", kicker = L.TITLE, duration = 4, id = "guildbank-refuse" })
@@ -223,12 +223,11 @@ local function ReadItem(tab, slot)
 	quality = Clean(quality) or 1
 	local id = U.ItemID(link)
 	local kind, equip = ns.KindOf(id, quality, false, false)
-	local level = kind == "gear" and link and Clean(Safe(C_Item and C_Item.GetDetailedItemLevelInfo, link)) or 0
+	local level = kind == "gear" and link and U.ItemLevel(link) or 0
 	return { slot = slot, id = id, link = link, texture = texture, count = Clean(count) or 1, locked = Clean(locked) and true or false,
 		quality = quality, kind = kind, group = kind, equip = equip, level = level, boe = false, live = false,
 		name = U.LinkName(link) or "" }
 end
-ns.GuildReadItem = ReadItem
 
 local function Query()
 	local box = window and window.search
@@ -267,7 +266,7 @@ end
 
 local function SquareClick(square, mouse)
 	local item = square.wandererItem
-	if item and item.link and U.ItemClick and U.ItemClick(item.link) then return end
+	if item and U.ItemClick(item.link) then return end
 	local tab = Current()
 	if IsModifiedClick and Clean(Safe(IsModifiedClick, "SPLITSTACK")) then
 		if item and not CursorHasItem() and not item.locked and item.count > 1 then
@@ -290,7 +289,7 @@ local function SquareClick(square, mouse)
 		return
 	end
 	-- (a controller's bottom button is the right click: an item in hand is put down, as a mouse would)
-	if mouse == "RightButton" and not (held == "item" and U.UsingPad and U.UsingPad()) then
+	if mouse == "RightButton" and not (held == "item" and U.UsingPad()) then
 		if not item then return end
 		local refusal = TakeRefusal(TabInfo(tab), true)
 		if refusal then return Refuse(refusal) end
@@ -304,9 +303,7 @@ ns.GuildSquareClick = SquareClick
 
 local function SquareTip(square)
 	if not square.wandererItem then return end
-	local Skin = W.Skin
-	if not Skin.ShowGameTip then return end
-	Skin.ShowGameTip(square, function(tip)
+	W.Skin.ShowGameTip(square, function(tip)
 		if tip.SetGuildBankItem then
 			Safe(tip.SetGuildBankItem, tip, Current(), square.slot)
 		elseif square.wandererItem.link then
@@ -330,12 +327,7 @@ local function Square(parent, slot)
 	square.SplitStack = function(self, split) Call("SplitGuildBankItem", Current(), self.slot, split) end
 	-- (a controller: the bottom button puts it in your bags, the top one takes it in hand)
 	square.padPrimary, square.padSecondary, square.padSecondaryWord = "RightButton", "LeftButton", L.PAD_IN_HAND
-	local ground = square:CreateTexture(nil, "BACKGROUND", nil, -6)
-	ground:SetAllPoints()
-	if not (ground.SetAtlas and pcall(ground.SetAtlas, ground, "bags-item-slot64")) then
-		ground:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
-		ground:SetTexCoord(0.14, 0.86, 0.14, 0.86)
-	end
+	ns.SquareGround(square)
 	square.level = square:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	square.level:SetPoint("BOTTOMLEFT", square, "BOTTOMLEFT", 2, 2)
 	return square
@@ -369,10 +361,8 @@ local function PaintSquare(square, item, query, settings)
 	if SetItemButtonCount then SetItemButtonCount(square, item and item.count or 0) end
 	if SetItemButtonDesaturated then SetItemButtonDesaturated(square, item and item.locked or false) end
 	if SetItemButtonQuality then SetItemButtonQuality(square, item and item.quality or nil, item and item.link or nil) end
-	local level = item and settings.itemLevel and item.level or 0
-	square.level:SetText(level > 0 and tostring(level) or "")
-	local match = not item or query == "" or ns.Matches(item, query)
-	if square.SetMatchesSearch then square:SetMatchesSearch(match) else square:SetAlpha(match and 1 or 0.25) end
+	ns.PaintLevel(square.level, item, settings)
+	ns.DimSquare(square, not item or ns.Matches(item, query))
 	square:Show()
 end
 
@@ -384,7 +374,7 @@ local function When(year, month, day, hour)
 	local util = rawget(_G, "TimeUtil")
 	if type(util) == "table" and type(util.GetRecentTimeDate) == "function" then
 		local ok, words = pcall(util.GetRecentTimeDate, year, month, day, hour)
-		if ok and type(words) == "string" and words ~= "" then return L.GUILD_LOG_AGO:format(words) end
+		if ok and type(words) == "string" and words ~= "" then return L.AGO:format(words) end
 	end
 	local hours = ((year * 12 + month) * 30 + day) * 24 + hour
 	if hours <= 0 then return L.GUILD_LOG_RECENT end
@@ -455,59 +445,21 @@ function ns.GuildMoneyLog()
 	return list
 end
 
-local function LogRow(parent)
-	local row = CreateFrame("Button", nil, parent)
-	row:SetHeight(LOG_ROW)
-	row.text = W.Skin.Text(row, "GameTooltipText", "text")
-	row.text:SetPoint("LEFT", row, "LEFT", 4, 0)
-	row.when = W.Skin.Text(row, "GameTooltipTextSmall", "muted")
-	row.when:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-	row.text:SetPoint("RIGHT", row.when, "LEFT", -10, 0)
-	if row.text.SetWordWrap then row.text:SetWordWrap(false) end
-	row.text:SetJustifyH("LEFT")
-	local hover = row:CreateTexture(nil, "HIGHLIGHT")
-	hover:SetAllPoints()
-	W.Skin.HoverTint(hover)
-	-- (an item's line: its tooltip, Shift links it)
-	W.Skin.ItemTooltip(row, function(self) return self.link end, "ANCHOR_RIGHT")
-	row:SetScript("OnClick", function(self) if self.link and U.ItemClick then U.ItemClick(self.link) end end)
-	return row
-end
-
-local function DrawLog(list, key)
+-- The log shown, in the family's table (an item's line: its tooltip, Shift links it; as Wanderer Guilds' own log).
+-- lines, key: another log, else the same drawn again (scrolled, another size).
+local function DrawLog(lines, key)
 	local log = window.log
-	log.lines = list
-	log.key = key or log.key
-	local shown = log.count or #logRows
-	log.offset = math.max(0, math.min(log.offset or 0, #list - shown))
-	for index, row in ipairs(logRows) do
-		local line = index <= shown and list[index + log.offset] or nil
-		row:SetShown(line ~= nil)
-		if line then
-			row.text:SetText(line.text)
-			row.when:SetText(line.when or "")
-			row.link = line.link
-		end
+	if key and key ~= log.key then log.list.offset = 0 end
+	log.lines, log.key = lines or log.lines, key or log.key
+	local ink = { W.Skin.RGB("text") }
+	log.list:Clamp(#log.lines)
+	for index, row in ipairs(log.list.rows) do
+		local line = index <= log.list.count and log.lines[index + log.list.offset] or nil
+		row:Fill(line and { name = line.text, link = line.link, color = ink } or nil, false, line and { when = line.when })
 	end
-	local waiting = not list[1] and awaiting[log.key or ""]
-	log.empty:SetShown(not list[1] and not waiting)
+	local waiting = not log.lines[1] and awaiting[log.key or ""]
+	log.empty:SetShown(not log.lines[1] and not waiting)
 	if waiting then log.loading:Start(L.LOADING_GUILD_LOG) else log.loading:Stop() end
-	log.bar:Set(#list, shown, log.offset)
-end
-
--- As many lines as the page is tall (made as they are needed, drawn again when their number changes).
-local function LayLog(roomHeight)
-	local log = window.log
-	local count = math.max(1, math.floor(roomHeight / LOG_ROW))
-	if count == log.count then return end
-	log.count = count
-	for index = #logRows + 1, count do
-		local row = LogRow(log)
-		row:SetPoint("TOPLEFT", log, "TOPLEFT", 0, -(index - 1) * LOG_ROW)
-		row:SetPoint("RIGHT", log, "RIGHT", -(W.Skin.SCROLL_WIDTH or 10) - 4, 0)
-		logRows[index] = row
-	end
-	if log:IsShown() then DrawLog(log.lines or {}) end
 end
 
 -- The window ---------------------------------------------------------------------------------------------------
@@ -536,12 +488,11 @@ local function TabRow(index)
 	row.icon = Skin.Icon(row, TAB_HEIGHT - 8)
 	row.icon:SetPoint("LEFT", row, "LEFT", 4, 0)
 	row.name = Skin.Text(row, "GameFontNormal", "text")
-	row.name:SetPoint("BOTTOMLEFT", row, "LEFT", 36, 1)
-	row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -30, 1)
 	row.name:SetJustifyH("LEFT")
 	if row.name.SetWordWrap then row.name:SetWordWrap(false) end
 	row.access = Skin.Text(row, "GameTooltipTextSmall", "muted")
-	row.access:SetPoint("TOPLEFT", row, "LEFT", 36, -1)
+	row.access:SetJustifyH("LEFT")
+	row.access:SetWordWrap(false)
 	row.found = Skin.Chip(row)
 	row.found:SetPoint("RIGHT", row, "RIGHT", -4, 0)
 	row:SetScript("OnClick", function(self, mouse)
@@ -575,10 +526,30 @@ local function PlaceRows(count)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", window, "TOPLEFT", margin, -(top + (index - 1) * (tall + 2)))
 		row.icon:SetSize(icon, icon)
-		-- (the two lines of words side by side with the icon, level with the row's middle)
-		row.name:SetPoint("BOTTOMLEFT", row, "LEFT", icon + 12, 1)
-		row.access:SetPoint("TOPLEFT", row, "LEFT", icon + 12, -1)
+		-- (the two lines of words beside the icon, level with the row's middle, up to the search's count; the tab to buy
+		-- has but one)
+		row.name:ClearAllPoints()
+		if row.buy then
+			row.name:SetPoint("LEFT", row, "LEFT", icon + 12, 0)
+			row.name:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+		else
+			row.name:SetPoint("BOTTOMLEFT", row, "LEFT", icon + 12, 1)
+			row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -(row.room or 6), 1)
+			row.access:SetPoint("TOPLEFT", row, "LEFT", icon + 12, -1)
+			row.access:SetPoint("TOPRIGHT", row, "RIGHT", -(row.room or 6), -1)
+		end
 	end
+end
+
+-- The pages beside the rail (a guild without a tab: the whole width), the log's lines for their size.
+local function PlacePages(self)
+	local left, top = self.margin + ((self.rowCount or 0) > 0 and self.rail + 16 or 0), self.top
+	for _, frame in pairs(self.pages) do
+		frame:ClearAllPoints()
+		frame:SetPoint("TOPLEFT", self, "TOPLEFT", left, -top)
+		frame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -self.margin, self.margin + FOOT)
+	end
+	self.log.list:Resize(self:GetWidth() - left - self.margin, self:GetHeight() - top - self.margin - FOOT)
 end
 
 local function PaintRows(current, query)
@@ -594,7 +565,6 @@ local function PaintRows(current, query)
 		row.editable = editable and info.view
 		row.padRight = row.editable or nil
 		row.icon:Set(info.icon or "Interface\\Icons\\INV_Misc_QuestionMark", nil)
-		row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -30, 1)
 		row.name:SetText(info.name)
 		row.access:SetText(words)
 		local chosen = not buying and tab == current and page ~= "money"
@@ -606,10 +576,11 @@ local function PaintRows(current, query)
 		row:SetAlpha(usable and 1 or 0.45)
 		local found = info.view and query ~= "" and Found(tab, query) or 0
 		row.found:Set(found > 0 and tostring(found) or nil, "gold")
+		row.room = found > 0 and (row.found:GetWidth() or 26) + 10 or 6
 		local tip = { info.name, { words, W.Skin.RGB("text") } }
 		local left = info.view and LeftWords(info)
 		if left then tip[#tip + 1] = { left, W.Skin.RGB("muted") } end
-		if row.editable then tip[#tip + 1] = { (U.UsingPad and U.UsingPad()) and L.GUILD_TAB_EDIT_PAD or L.GUILD_TAB_EDIT, W.Skin.RGB("blue") } end
+		if row.editable then tip[#tip + 1] = { U.PadWords(L, "GUILD_TAB_EDIT"), W.Skin.RGB("blue") } end
 		row.tip = tip
 		row:Show()
 	end
@@ -618,7 +589,6 @@ local function PaintRows(current, query)
 		local row = TabRow(index)
 		row.tab, row.buy, row.editable, row.padRight = count + 1, true, false, nil
 		row.icon:Set("Interface\\GuildBankFrame\\UI-GuildBankFrame-NewTab", nil)
-		row.name:SetPoint("BOTTOMRIGHT", row, "RIGHT", -4, 1)
 		row.name:SetText(L.GUILD_BUY_ROW)
 		row.name:SetTextColor(W.Skin.RGB(buying and "gold" or "text"))
 		row.access:SetText("")
@@ -632,8 +602,11 @@ local function PaintRows(current, query)
 		buying = false
 	end
 	for extra = index + 1, #rows do rows[extra]:Hide() end
+	local had = (window.rowCount or 0) > 0
 	window.rowCount = index
 	PlaceRows(index)
+	-- (the tabs come, or the last one gone: the pages take the room left)
+	if had ~= (index > 0) and window.rail then PlacePages(window) end
 end
 
 -- The foot: the guild's gold, what you may take of it today, deposit and withdraw (how much: GoldOpen).
@@ -655,7 +628,7 @@ ns.GuildCanWithdraw = CanWithdraw
 
 local function PaintFoot()
 	local money = Clean(Call("GetGuildBankMoney")) or 0
-	if ns.GuildGoldPaint then ns.GuildGoldPaint() end
+	ns.GuildGoldPaint()
 	window.money:SetText(L.GUILD_MONEY:format(U.Coins(money)))
 	local limit = WithdrawLimit()
 	if not Clean(Call("CanWithdrawGuildBankMoney")) then
@@ -766,12 +739,23 @@ local function PaintInfo(tab)
 	info.read:SetShown(not editable)
 	info.save:SetShown(false)
 	if editable then
-		-- (what is being written stays while the game tells the text again)
-		if info.edit.tab ~= tab or not info.edit:HasFocus() then
+		-- (what is written and not saved yet stays while the game tells the text again)
+		local draft = info.edit.tab == tab and (info.edit:GetText() or "") ~= (info.edit.saved or "")
+		if not draft then
 			info.edit.tab, info.edit.saved = tab, text
-			info.edit:SetText(text)
+			if info.edit:GetText() ~= text then info.edit:SetText(text) end
 		end
-		info.save:SetShown((info.edit:GetText() or "") ~= (info.edit.saved or ""))
+		info.save:SetShown(draft)
+		-- (not told yet: said in the page, nothing to write over until it is)
+		local waiting = text == "" and not draft and awaiting["text:" .. tab] ~= nil
+		if waiting then
+			W.Skin.Waiting(info.hint, L.LOADING_GUILD_TEXT)
+		elseif info.hintWaiting then
+			W.Skin.Waiting(info.hint)
+			info.hint:SetText(L.GUILD_INFO_HINT)
+		end
+		info.hintWaiting = waiting or nil
+		if info.edit.SetEnabled then info.edit:SetEnabled(not waiting) end
 	else
 		if text == "" and awaiting["text:" .. tab] then
 			W.Skin.Waiting(info.read, L.LOADING_GUILD_TEXT)
@@ -784,20 +768,23 @@ local function PaintInfo(tab)
 	end
 end
 
+-- The tabs' rail at its least: their access said whole beside a search's count, whatever the size of the words.
+local function RailLeast() return math.ceil(178 * math.max(1, W.Skin.TextScale())) end
+
 -- The window's sizes: its first (the squares' size from the bags' settings), its least and its greatest. The squares
 -- take what room there is between them; the tabs' rail, the pages and the foot go with the window.
 local function Margin() return W.Skin.Margin() + 10 end
-local function Top() return Margin() + TOP_ROOM - (GameLook() and GAME_LIFT or 0) + HeadGrown() end
+local function Top() return Margin() + TOP_ROOM - (W.Skin.GameWindows() and GAME_LIFT or 0) + HeadGrown() end
 local function SizeFor(size)
 	local margin = Margin()
-	return margin * 2 + RAIL_FIRST + 16 + 7 * (size * 2 + GAP) + 6 * GROUP_GAP,
+	return margin * 2 + RailLeast() + 16 + 7 * (size * 2 + GAP) + 6 * GROUP_GAP,
 		Top() + 30 + ROWS * size + (ROWS - 1) * GAP + 12 + FOOT + margin
 end
 local function Bounds()
 	local margin, top = Margin(), Top()
 	local _, least = SizeFor(SQUARE_LEAST)
 	local most, mostHeight = SizeFor(SQUARE_MOST)
-	return { margin * 2 + RAIL_LEAST + 16 + 7 * (SQUARE_LEAST * 2 + GAP) + 6 * GROUP_GAP,
+	return { margin * 2 + RailLeast() + 16 + 7 * (SQUARE_LEAST * 2 + GAP) + 6 * GROUP_GAP,
 		-- (the rail holds every tab and the one to buy, at its least)
 		math.max(least, top + MaxTabs() * (RowLeast() + 2) + FOOT + margin), most, mostHeight + 30 }
 end
@@ -855,7 +842,7 @@ function ns.GuildDraw()
 	window.chips.left:ClearAllPoints()
 	if window.chips.access:IsShown() then
 		window.chips.left:SetPoint("LEFT", window.chips.access, "RIGHT", 6, 0)
-	elseif GameLook() then
+	elseif W.Skin.GameWindows() then
 		window.chips.left:SetPoint("LEFT", window, "TOPLEFT", window.margin, -14)
 	else
 		window.chips.left:SetPoint("TOPLEFT", window.title, "BOTTOMLEFT", 0, -10)
@@ -908,25 +895,17 @@ local function Layout(self, width, height)
 		self.rule:SetPoint("TOPLEFT", self, "TOPLEFT", margin, -(now - 12))
 		self.rule:SetPoint("RIGHT", self, "RIGHT", -margin, 0)
 	end
-	local top = self.top
-	local rail = W.Skin.Within(math.floor(width * 0.2), RAIL_LEAST, TAB_WIDTH)
-	self.rail = rail
-	for _, frame in pairs(self.pages) do
-		frame:ClearAllPoints()
-		frame:SetPoint("TOPLEFT", self, "TOPLEFT", margin + rail + 16, -top)
-		frame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -margin, margin + FOOT)
-	end
-	local room = height - top - margin - FOOT
+	self.rail = W.Skin.Within(math.floor(width * 0.2), RailLeast(), math.max(TAB_WIDTH, RailLeast()))
 	PlaceRows(self.rowCount or 0)
-	LaySquares(width - margin * 2 - rail - 16, room - 30 - 12)
-	LayLog(room)
+	LaySquares(width - margin * 2 - self.rail - 16, height - self.top - margin - FOOT - 30 - 12)
+	PlacePages(self)
 end
 
 local function Build(self)
 	local Skin = W.Skin
 	window = self
 	local margin, title, help = self.margin, self.title, self.help
-	local game = GameLook()
+	local game = W.Skin.GameWindows()
 	self.top = Top()
 	-- The game's own window, on the right (the "?", the cog and the cross after it).
 	window.game = Skin.SwapButton(window, swap, L.GUILD_GAME_DESC)
@@ -971,23 +950,15 @@ local function Build(self)
 	-- The logs (items of the tab shown, or gold): the newest first, the wheel scrolls.
 	local log = Page("log")
 	window.log = log
-	log.offset = 0
-	log.bar = Skin.ScrollBar(log, function(offset)
-		log.offset = offset
-		DrawLog(log.lines or {})
-	end)
-	log.bar:SetPoint("TOPRIGHT", log, "TOPRIGHT", 0, 0)
-	log.bar:SetPoint("BOTTOMRIGHT", log, "BOTTOMRIGHT", 0, 0)
-	log:EnableMouseWheel(true)
-	log:SetScript("OnMouseWheel", function(_, delta)
-		log.offset = (log.offset or 0) - delta * 3
-		DrawLog(log.lines or {})
-	end)
-	log.empty = Skin.Text(log, "GameTooltipText", "muted")
-	log.empty:SetPoint("TOPLEFT", log, "TOPLEFT", 4, -4)
+	log.lines = {}
+	log.list = Skin.Table(log, { width = 600, rows = 12, most = 60, icon = false, rowHeight = Skin.ROW.compact,
+		nameTitle = L.GUILD_COL_EVENT, columns = { { key = "when", title = L.GUILD_COL_WHEN, width = 130 } },
+		onDraw = function() DrawLog() end })
+	log.list:SetPoint("TOPLEFT", log, "TOPLEFT", 0, 0)
+	log.empty = log.list.empty
 	log.empty:SetText(L.GUILD_LOG_EMPTY)
-	log.loading = Skin.Loading(log)
-	log.loading:SetPoint("TOP", log, "TOP", 0, -40)
+	log.loading = Skin.Loading(log.list)
+	log.loading:SetPoint("TOP", log.list, "TOP", 0, -50)
 	-- The tab's text: written here by those whose rank may, read by the others.
 	local infoPage = Page("info")
 	local info = { page = infoPage }
@@ -996,7 +967,7 @@ local function Build(self)
 	info.read:SetPoint("TOPLEFT", infoPage, "TOPLEFT", 4, -4)
 	info.read:SetPoint("RIGHT", infoPage, "RIGHT", -4, 0)
 	info.read:SetJustifyH("LEFT")
-	if info.read.SetWordWrap then info.read:SetWordWrap(true) end
+	info.read:SetWordWrap(true)
 	-- (a page of its own: a dark ground, a thin gold edge, the words written on it)
 	info.edit = CreateFrame("EditBox", "WandererBagsGuildText", infoPage)
 	info.edit:SetMultiLine(true)
@@ -1145,7 +1116,7 @@ local function HookGame()
 	local frame = GameFrame()
 	if hooked or not (frame and frame.HookScript) then return end
 	hooked = true
-	frame:HookScript("OnHide", function() if ns.GuildVisitEnded then ns.GuildVisitEnded() end end)
+	frame:HookScript("OnHide", function() ns.GuildVisitEnded() end)
 end
 
 -- The game's window shows our tab, as it is now (its own drawing, called safely).
@@ -1172,6 +1143,8 @@ local function MakeSwap()
 		frame = GameFrame,
 		wanted = function() return atBank and Wanted() end,
 		choose = Choose,
+		-- (Bags switched off meanwhile: no way back to a window that is no more)
+		linkWanted = function() return ns.On() end,
 		link = L.GUILD_BACK, linkTip = L.GUILD_BACK_DESC,
 		onGame = function()
 			if window and window:IsShown() then
@@ -1181,7 +1154,7 @@ local function MakeSwap()
 			end
 			SyncGame()
 		end,
-		onWanderer = function() if atBank then Open() end end,
+		onWanderer = function() if atBank and Wanted() then Open() end end,
 	})
 end
 
@@ -1210,7 +1183,7 @@ end
 local function Arrived()
 	if atBank or not ns.On() then return end
 	atBank, buying, page, heldFromGuild = true, false, "items", false
-	answered, awaiting = {}, {}
+	answered, awaiting, wantedSeen = {}, {}, Wanted()
 	Hear(true)
 	-- The game's window comes with the vault: placed now if it is there, else a moment later (loaded on demand, the swap).
 	HookGame()
@@ -1219,7 +1192,7 @@ local function Arrived()
 	if swap:Wanderer() then
 		if window and window.search then window.search:SetText("") end
 		Open()
-		if ns.Bags and ns.Bags.Open then ns.Bags.Open() end
+		ns.Bags.Open()
 	end
 	Ask()
 end
@@ -1235,7 +1208,7 @@ local function Ended()
 		switching = false
 	end
 	swap:End()
-	if ns.Bags and ns.Bags.Soon then ns.Bags.Soon() end
+	ns.Bags.Soon()
 end
 
 function ns.GuildVisitEnded()
@@ -1245,20 +1218,17 @@ function ns.GuildVisitEnded()
 	end)
 end
 
--- A setting changed (the bags' extension, this window's): the window chosen now is the one shown.
+-- A setting changed (the bags' extension, this window's): the window it asks for now is the one shown. Any other
+-- refresh leaves the one you use, the game's asked for this visit too.
 function ns.GuildRefresh()
 	if not atBank then return end
-	if not ns.On() then
-		if swap:Wanderer() then swap:GameOnce() end
-		return
+	local wanted = Wanted()
+	if wanted == wantedSeen then
+		swap:Place()
+		return ns.GuildDraw()
 	end
-	if Wanted() and not swap:Wanderer() then
-		swap:UseWanderer()
-	elseif not Wanted() and swap:Wanderer() then
-		swap:GameOnce()
-	else
-		ns.GuildDraw()
-	end
+	wantedSeen = wanted
+	if wanted then swap:UseWanderer() else swap:GameOnce() end
 end
 
 local function Banker()
