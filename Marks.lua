@@ -819,7 +819,6 @@ end
 
 function ns.InitMarks()
 	-- For Wanderer Auction: what you keep, what you set aside for the auction house.
-	-- (WandererBagsMarks: the older name of this very table, kept for Wanderer Auction)
 	WandererBags = type(WandererBags) == "table" and WandererBags or {}
 	-- (Bags off: nothing set aside for the auction house, nothing made junk; what guards an item still answers)
 	WandererBags.Marks = { IsKept = ns.IsKept, IsForBank = ns.IsForBank,
@@ -848,7 +847,6 @@ function ns.InitMarks()
 		-- For Wanderer Outfits: an outfit's piece (never sold), what your bank held.
 		InOutfit = function(id) return ns.InOutfit(id) ~= nil end,
 		BankHas = BankHas }
-	WandererBagsMarks = WandererBags.Marks
 	-- (Wanderer Outfits says when its outfits change; at the banker, it asks for an outfit's pieces)
 	WandererBags.OutfitsChanged = function() ns.OutfitsChanged() end
 	-- (Wanderer Auction's banker waits while the bags move items one by one)
