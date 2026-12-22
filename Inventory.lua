@@ -560,6 +560,7 @@ function ns.NewInventory(spec)
 	local self = {}
 	local scrolling = {} -- the sections' area: a notch of the wheel (Refresh)
 	local window, area, content, searchBox, freeText, moneyText, countText, layoutPair, sortButton, rowsText
+	local noteText -- the words over the sections (spec.note)
 	local hintText, hintShown -- the Alt+click line over the footer (spec.markHint), shown at least once
 	local roomTip -- the free slots' tooltip, bags nearly full
 	local elsewhereShown = false -- the free slots' line saying what your other characters have (a search)
@@ -680,6 +681,7 @@ function ns.NewInventory(spec)
 			end
 		end
 		button:SetID(slot)
+		button.wandererBag = bag
 		-- (a controller: its left button opens the item's choices, as Alt + click)
 		button.padAlt = function(square) if square.wandererItem then ns.ItemMenu(square, square.wandererItem) end end
 		-- (a kept item at a merchant takes no click: the press opens its choices instead, never a sale)
@@ -1102,9 +1104,10 @@ function ns.NewInventory(spec)
 	end
 
 	-- Sections of squares, row by row (columns: squares a row; lineWidth: a title's line); returns the height used.
-	local function Layout(sections, settings, columns, lineWidth)
+	-- (top: the room of the words over the sections)
+	local function Layout(sections, settings, columns, lineWidth, top)
 		local size = settings.iconSize
-		local y, used = 0, 0
+		local y, used = top, 0
 		for _, section in ipairs(sections) do
 			local folded = section.key and section.title and ns.IsFolded(FoldKey(section.key))
 			-- (the free slots' square has no title: its count is in it)
@@ -1159,7 +1162,7 @@ function ns.NewInventory(spec)
 			headers[index]:Hide()
 			headers[index].section = nil
 		end
-		return math.max(y - SECTION_GAP, size)
+		return math.max(y - SECTION_GAP, top + size)
 	end
 
 	-- The window's width for a number of squares a row (its margins in).
@@ -1361,7 +1364,9 @@ function ns.NewInventory(spec)
 			end
 			-- The first empty slot of a kind of bag stands for all of them: something dropped on it goes there (its
 			-- count in it). The ordinary bags' first, then each special bag's (its faint icon, its name under the mouse).
-			local free, families = {}, {}
+			-- (a bank with nothing in it: all its empty slots, its room seen, any of them to drop something on)
+			local bare = spec.bank and not items[1]
+			local free, families, squares = {}, {}, {}
 			for _, slot in ipairs(empty) do
 				local family = familyOf[slot.bag] or 0
 				local of = free[family]
@@ -1371,12 +1376,15 @@ function ns.NewInventory(spec)
 					families[#families + 1] = family
 				end
 				of.count = of.count + 1
-				if not held[Key(slot)] then
+				if bare then
+					local button = Button(slot.bag, slot.slot)
+					Paint(button, nil, settings, "")
+					squares[#squares + 1] = button
+				elseif not held[Key(slot)] then
 					if of.slot then Button(slot.bag, slot.slot):Hide() else of.slot = slot end
 				end
 			end
 			table.sort(families)
-			local squares = {}
 			for _, family in ipairs(families) do
 				local of = free[family]
 				if of.slot then
@@ -1433,10 +1441,26 @@ function ns.NewInventory(spec)
 		self.lastFree = freeText:GetText()
 		self.freeWidth = math.max(FREE_LEAST, math.ceil(U.Measure(freeText, "GetStringWidth", FREE_LEAST)) + 2)
 		if (searchBox:GetText() or "") ~= "" then self.Search(true) end
-		local need = math.max(260, self.BarWidth() - margin * 2, self.FooterWidth())
+		-- (the words over the sections, a bank empty or closed; the window's own band over the footer)
+		local note = spec.note and spec.note(#items, total) or nil
+		if note and not noteText then
+			noteText = W.Skin.Text(content, "GameTooltipText", "soft")
+			noteText:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -2)
+			noteText:SetJustifyH("LEFT")
+			noteText:SetWordWrap(true)
+			self.parts.note = noteText
+		end
+		local need = math.max(260, self.BarWidth() - margin * 2, self.FooterWidth(), spec.bandNeed and spec.bandNeed(window) or 0)
 		local columns = Columns(settings, need)
 		local width = math.max(columns * (settings.iconSize + GAP) - GAP, need)
-		local height = sections[1] and Layout(sections, settings, columns, width) or settings.iconSize
+		local noteRoom = 0
+		if noteText then
+			noteText:SetShown(note ~= nil)
+			noteText:SetText(note or "")
+			noteText:SetWidth(width)
+			if note then noteRoom = math.ceil(U.Measure(noteText, "GetStringHeight", 14)) + 10 end
+		end
+		local height = sections[1] and Layout(sections, settings, columns, width, noteRoom) or math.max(noteRoom, settings.iconSize)
 		-- A character who never marked anything: how, said over the footer (gone once the window closes).
 		local hintRoom = 0
 		if hintText then
@@ -1454,7 +1478,11 @@ function ns.NewInventory(spec)
 			bar:ClearAllPoints()
 			bar:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + BOTTOM_ROOM + hintRoom)
 		end
-		local barHeight = bar and self.LayoutBar(width) or 0
+		local barHeight = bar and self.LayoutBar(width) or spec.bandLayout and spec.bandLayout(width) or 0
+		if window.band then
+			window.band:ClearAllPoints()
+			window.band:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + BOTTOM_ROOM)
+		end
 		local around = TopRoom() + BOTTOM_ROOM + hintRoom + barHeight + margin * 2
 		local seen = math.min(height, MostHeight(around, settings))
 		self.barRoom = seen < height and W.Skin.SCROLL_WIDTH + 4 or 0
@@ -1593,6 +1621,13 @@ function ns.NewInventory(spec)
 		elseif self.lastFree then
 			freeText:SetText(self.lastFree)
 		end
+	end
+
+	-- What one container holds, the rest stepping back (nil: all of it again, the search's own say).
+	function self.ShowOnly(bag)
+		if not (window and window:IsShown()) then return end
+		if not bag then return self.Search() end
+		EachShown(function(button) ns.DimSquare(button, button.wandererBag == bag) end)
 	end
 
 	-- The selection ---------------------------------------------------------------------------

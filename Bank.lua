@@ -8,7 +8,8 @@ local L = ns.L
 -- (one container and its bags) the same way. A right click moves an item
 -- between the bags and the bank, as in the game. The game's own bank window
 -- stays open but out of sight: the game needs it to keep the bank open, and
--- a link brings it back (to buy a tab or a bag slot, to set one).
+-- a link brings it back. The places for bags, buying one and the account's
+-- gold: BankBags.lua, at the window's foot.
 -- Away from the banker, a link of the bags shows the bank as you left it:
 -- to look, to link an item, nothing to move.
 -- What you marked for the bank goes into it as you arrive (an option, Shift
@@ -48,6 +49,10 @@ end
 -- container and its bags, each a tab here.
 local function TabsOf(kind)
 	local tabs = U.BankTabs(kind)
+	-- (places holding bags: each by its bag's name, "Tab 2" said nothing)
+	if tabs[1] and ns.BankHoldsBags() then
+		for index, tab in ipairs(tabs) do tab.name = ns.BankBagName(kind, index, tab.id) or tab.name end
+	end
 	if tabs[1] or kind ~= CharacterKind() or HasTabs() then return tabs end
 	local list = {}
 	for index, id in ipairs(U.BankIDs()) do
@@ -62,14 +67,16 @@ local lastTabs = {} -- kind -> the tabs read at the banker: { { id, name, slots 
 local function EachTab(kind, fn)
 	local list, any = {}, false
 	for _, tab in ipairs(TabsOf(kind)) do
-		local slots = ns.NumSlots(tab.id)
-		local known = lastTabs[kind]
-		-- (its size as the game says it, else as it was seen at the banker)
-		if slots == 0 and known then
-			for _, old in ipairs(known) do if old[1] == tab.id then slots = old[3] or 0 end end
+		local slots, name = ns.NumSlots(tab.id), tab.name
+		-- (its size and its bag as the game says them; the banker gone, as they were seen: with him, a place without a bag has none)
+		for _, old in ipairs(not bankerOpen and lastTabs[kind] or {}) do
+			if old[1] == tab.id then
+				name = old[2]
+				if slots == 0 then slots = old[3] or 0 end
+			end
 		end
 		if slots > 0 then any = true end
-		list[#list + 1] = { tab.id, tab.name, slots }
+		list[#list + 1] = { tab.id, name, slots }
 	end
 	if any then lastTabs[kind] = list else list = lastTabs[kind] or list end
 	for index, tab in ipairs(list) do fn(tab[1], tab[2], index, tab[3]) end
@@ -184,9 +191,26 @@ local function HideGameBank()
 	U.HideOffScreen(_G.BankFrame, On() and bankerOpen and not gameShown)
 end
 
-local function ShowGameBank()
+function ns.ShowGameBank()
 	gameShown = true
 	HideGameBank()
+end
+
+-- The bank shown (the character's or the account's).
+function ns.BankKind() return bankType end
+
+-- The game's deposit of reagents; to the account's bank, what could still be refunded asks first, as in the game.
+local function DepositReagents()
+	local refund = false
+	if bankType == AccountKind() and C_Item and C_Item.CanBeRefunded and ItemLocation and StaticPopup_Show then
+		U.EachBagItem(function(bag, slot)
+			local place = Safe(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
+			refund = refund or (place and Clean(Safe(C_Item.CanBeRefunded, place))
+				and Clean(Safe(C_Bank.IsItemAllowedInBankType, bankType, place))) and true or false
+		end)
+	end
+	if refund then return StaticPopup_Show("ACCOUNT_BANK_DEPOSIT_ALL_NO_REFUND_CONFIRM", nil, nil, { bankType = bankType }) end
+	Safe(C_Bank.AutoDepositItemsIntoBank, bankType)
 end
 
 local function Sort()
@@ -539,7 +563,9 @@ bank = ns.NewInventory({
 	sortTip = L.BANK_SORT_DESC,
 	canSort = function()
 		local container = C_Container or {}
-		return atBank and (container.SortBank or container.SortBankBags) ~= nil
+		-- (a bank closed for now, or not opened yet: nothing to sort)
+		if not atBank or ns.BankLocked(bankType) or (ns.BankOffer(bankType) and not U.BankTabs(bankType)[1]) then return false end
+		return (container.SortBank or container.SortBankBags) ~= nil
 	end,
 	-- The heading: what depends on where you are (an outfit's pieces here, which bank).
 	actions = function(window, add)
@@ -559,8 +585,8 @@ bank = ns.NewInventory({
 		end, 22)
 		add(window.switch)
 	end,
-	-- The footer, after Sort (at the banker): what you marked for the bank, the game's deposit of reagents, the game's window (to buy a tab or a bag
-	-- slot, set one). The arrangement stays the bags' footer's, beside it.
+	-- The footer, after Sort (at the banker): what you marked for the bank, the game's deposit of reagents, the game's
+	-- window. The arrangement stays the bags' footer's, beside it.
 	footTools = function(window, add)
 		-- What you marked for the bank, put in it now (shown while some wait in your bags): the window's main action.
 		window.marked = W.Skin.Button(window, L.BANK_DEPOSIT_MARKED:format(0), function() ns.DepositMarked() end, "main")
@@ -568,14 +594,26 @@ bank = ns.NewInventory({
 		W.Skin.Tooltip(window.marked, L.BANK_DEPOSIT_MARKED_DESC)
 		add(window.marked)
 		if C_Bank and C_Bank.AutoDepositItemsIntoBank then
-			window.deposit = W.Skin.SmallButton(window, L.BANK_DEPOSIT, function()
-				Safe(C_Bank.AutoDepositItemsIntoBank, bankType)
-			end, L.BANK_DEPOSIT_DESC, 22)
+			window.deposit = W.Skin.SmallButton(window, L.BANK_DEPOSIT, DepositReagents, L.BANK_DEPOSIT_DESC, 22)
 			add(window.deposit)
 		end
-		window.game = W.Skin.SmallButton(window, L.BANK_GAME, ShowGameBank, L.BANK_GAME_DESC, 22)
+		window.game = W.Skin.SmallButton(window, L.BANK_GAME, function() ns.ShowGameBank() end, L.BANK_GAME_DESC, 22)
 		add(window.game)
 	end,
+	-- Over the squares: closed for now (the game's words), not opened yet (what buying gives), or empty (how to fill it).
+	note = function(count, total)
+		if not atBank then return count == 0 and L.BANK_WAS_EMPTY or nil end
+		local locked = ns.BankLocked(bankType)
+		if locked then return locked end
+		if total == 0 then
+			local offer = ns.BankOffer(bankType)
+			return offer and (offer.body or L.BANK_NOT_YET) or nil
+		end
+		return count == 0 and U.PadWords(L, "BANK_EMPTY") or nil
+	end,
+	-- Over the footer, at the banker: the places for bags, the account's gold (BankBags.lua).
+	bandNeed = function(window) return ns.PaintBankBand(window, atBank and bankType or nil) end,
+	bandLayout = function(width) return ns.LayoutBankBand(width) end,
 	onRefresh = function(window, total, items)
 		local account = bankType == AccountKind()
 		window.titleText:SetText(account and L.BANK_ACCOUNT_TITLE or L.BANK_TITLE)
@@ -584,6 +622,10 @@ bank = ns.NewInventory({
 		-- Away from the banker: only to look.
 		for _, key in ipairs({ "deposit", "game" }) do
 			if window[key] then window[key]:SetShown(atBank) end
+		end
+		-- (a bank the game puts no reagents in by itself, or closed for now: no such button)
+		if window.deposit and atBank and (ns.BankLocked(bankType) or Clean(Safe(C_Bank.DoesBankTypeSupportAutoDeposit, bankType)) == false) then
+			window.deposit:Hide()
 		end
 		ns.PaintOutfitButton(window)
 		local marked = atBank and not ns.Moving() and #ns.MarkedInBags() or 0
@@ -665,9 +707,9 @@ local function Opened()
 	HideGameBank()
 	bank.Open()
 	ns.Bags.Open()
-	-- Nothing to show a moment later (no tab bought, the game slow to tell): the game's window says what to do.
+	-- Nothing to show a moment later, nor to buy, nor any reason told: the game's window says what to do.
 	C_Timer.After(EMPTY_CHECK, function()
-		if atBank and (lastTotal or 0) == 0 and not gameShown then ShowGameBank() end
+		if atBank and (lastTotal or 0) == 0 and not gameShown and not ns.BankOffer(bankType) and not ns.BankLocked(bankType) then ns.ShowGameBank() end
 	end)
 end
 
@@ -700,7 +742,9 @@ end
 function ns.InitBank()
 	WandererBagsDB = WandererBagsDB or {}
 	local events = CreateFrame("Frame")
-	for _, event in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED" }) do
+	-- (a bag put in or taken out, a place bought, the gold for the next one)
+	for _, event in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED",
+		"PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "BAG_CONTAINER_UPDATE", "BANK_TAB_SETTINGS_UPDATED", "PLAYER_MONEY", "ACCOUNT_MONEY" }) do
 		pcall(events.RegisterEvent, events, event)
 	end
 	events:SetScript("OnEvent", function(_, event)
