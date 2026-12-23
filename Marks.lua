@@ -668,7 +668,7 @@ function ns.FillCard()
 	end
 	card:Fill({ title = item.name ~= "" and item.name or U.LinkName(item.link) or L.TITLE, quality = item.quality or 1,
 		icon = U.Clean(item.info and item.info.iconFileID) or U.ItemIcon(item.id),
-		now = now, tiles = tiles, rows = Entries(item, card.inSections), keys = L.MARK_KEYS })
+		now = now, tiles = tiles, rows = Entries(item, card.inSections), keys = L.CHOICE_KEYS })
 end
 
 -- Alt+click on an item (once, however the click came): its card, or closed when it was already its card.
@@ -712,7 +712,7 @@ local function FillSection(info)
 	end
 	local byBag = info.byBag
 	local tiles = {
-		{ sign = { glyph = "up", bar = true }, label = pinned and L.CARD_PINNED or L.CARD_PIN, tip = byBag and L.CARD_BY_KIND_ONLY or L.CARD_PIN_TIP,
+		{ sign = { glyph = "up", bar = true }, label = pinned and L.CARD_PINNED or L.PIN, tip = byBag and L.CARD_BY_KIND_ONLY or L.CARD_PIN_TIP,
 			on = pinned, disabled = byBag, run = function() ns.PinSection(where, key) end },
 		{ sign = { glyph = "up" }, label = L.CARD_UP, tip = byBag and L.CARD_BY_KIND_ONLY or L.CARD_UP_TIP, stay = true,
 			disabled = byBag or not ns.CanMoveSection(where, key, -1, info.shown()), run = Moved(-1) },
@@ -740,7 +740,7 @@ local function FillSection(info)
 		rows[#rows + 1] = { text = L.CARD_RENAME, run = Close(function() RenameSectionAsk(info.custom) end) }
 		rows[#rows + 1] = { text = L.CARD_REMOVE, role = "bad", run = Close(function() RemoveSectionAsk(info.custom) end) }
 	end
-	local now = U.Plural(info.count or 0, L.CARD_ITEM, L.CARD_ITEMS)
+	local now = U.Plural(info.count or 0, L.ITEMS_COUNT_ONE, L.ITEMS_COUNT)
 	if (info.value or 0) > 0 then now = now .. U.SEPARATOR .. L.CARD_WORTH:format(U.Coins(info.value)) end
 	sectionCard:Fill({ title = info.title, now = now, tiles = tiles, rows = rows, keys = L.CARD_KEYS })
 end

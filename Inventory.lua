@@ -1658,7 +1658,7 @@ function ns.NewInventory(spec)
 		selecting = on and true or false
 		wipe(picked)
 		lastPicked = nil
-		if selectButton then selectButton:SetText(selecting and L.SELECT_DONE or L.SELECT) end
+		if selectButton then selectButton:SetText(selecting and L.DONE or L.SELECT) end
 		if window and window:IsShown() then self.Refresh() end
 	end
 
@@ -1814,7 +1814,7 @@ function ns.NewInventory(spec)
 			purse:SetAllPoints(moneyText)
 			purse:SetScript("OnClick", function(button)
 				local pickup = rawget(_G, "OpenCoinPickupFrame")
-				local copper = Clean(Safe(GetMoney)) or 0
+				local copper = U.Money()
 				if pickup and copper > 0 then Safe(pickup, 1, copper, button) end
 			end)
 			W.Skin.Tooltip(purse, function() return PadWords("MONEY_TIP") end, "ANCHOR_TOP")
@@ -1922,7 +1922,7 @@ function ns.NewInventory(spec)
 		-- Choosing several items (or one) to act on them together, without Alt: a button of its own, beside
 		-- the search, where it is seen.
 		if spec.selectable then
-			selectButton = W.Skin.Button(window, L.SELECT_DONE, function() self.SetSelecting(not selecting) end)
+			selectButton = W.Skin.Button(window, L.DONE, function() self.SetSelecting(not selecting) end)
 			-- As wide as the longer of its two words ("Select", "Done").
 			local done = selectButton:GetWidth()
 			selectButton:SetText(L.SELECT)
@@ -1935,7 +1935,7 @@ function ns.NewInventory(spec)
 		end
 		-- The search, the whole width (up to the selection's button).
 		searchBox = W.Skin.CreateInput(window, spec.name .. "Search", 40, {
-			hint = L.SEARCH,
+			hint = L.SEARCH_ITEM,
 			onChange = function() self.Search() end,
 			onEscape = function(box)
 				box:SetText("")

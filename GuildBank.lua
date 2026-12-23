@@ -108,7 +108,7 @@ local function TabInfo(tab)
 	local name, icon, view, deposit, withdrawals, left = Call("GetGuildBankTabInfo", tab)
 	name = Clean(name)
 	-- (a log's line without its tab: the game did not say which)
-	return { tab = tab, name = name or tab and L.GUILD_TAB:format(tab) or "?", icon = Clean(icon), view = Clean(view) and true or false,
+	return { tab = tab, name = name or tab and L.TAB_NUMBER:format(tab) or "?", icon = Clean(icon), view = Clean(view) and true or false,
 		deposit = Clean(deposit) and true or false, withdrawals = Clean(withdrawals) or 0, left = Clean(left) or 0 }
 end
 ns.GuildTabInfo = TabInfo
@@ -933,7 +933,7 @@ local function Build(self)
 	-- Items: the search of the bags, the squares.
 	local items = Page("items")
 	window.search = Skin.CreateInput(items, "WandererBagsGuildSearch", 40, {
-		hint = L.SEARCH,
+		hint = L.SEARCH_ITEM,
 		onChange = function() if drawSoon then drawSoon() end end,
 		onEscape = function(box)
 			box:SetText("")
@@ -952,7 +952,7 @@ local function Build(self)
 	window.log = log
 	log.lines = {}
 	log.list = Skin.Table(log, { width = 600, rows = 12, most = 60, icon = false, rowHeight = Skin.ROW.compact,
-		nameTitle = L.GUILD_COL_EVENT, columns = { { key = "when", title = L.GUILD_COL_WHEN, width = 130 } },
+		nameTitle = L.COL_EVENT, columns = { { key = "when", title = L.COL_WHEN, width = 130 } },
 		onDraw = function() DrawLog() end })
 	log.list:SetPoint("TOPLEFT", log, "TOPLEFT", 0, 0)
 	log.empty = log.list.empty
@@ -1177,7 +1177,7 @@ local AT_BANK = { "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_ITEM_LOCK_CHANGED", "G
 
 local events
 local function Hear(on)
-	for _, event in ipairs(AT_BANK) do pcall(on and events.RegisterEvent or events.UnregisterEvent, events, event) end
+	U.Hear(events, AT_BANK, on and true or false)
 end
 
 local function Arrived()

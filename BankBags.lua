@@ -259,7 +259,7 @@ function ns.PaintBankBand(window, kind)
 		band:Hide()
 		return 0
 	end
-	local short = offer and offer.cost - (Clean(Safe(GetMoney)) or 0) or 0
+	local short = offer and offer.cost - U.Money() or 0
 	short = short > 0 and short or nil
 	for index = 1, band.places and most or 0 do
 		local square = band.squares[index] or Square(band, index)
