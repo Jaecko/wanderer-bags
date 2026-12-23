@@ -773,7 +773,7 @@ local function RailLeast() return math.ceil(178 * math.max(1, W.Skin.TextScale()
 
 -- The window's sizes: its first (the squares' size from the bags' settings), its least and its greatest. The squares
 -- take what room there is between them; the tabs' rail, the pages and the foot go with the window.
-local function Margin() return W.Skin.Margin() + 10 end
+local function Margin() return W.Skin.Margin() + 8 end
 local function Top() return Margin() + TOP_ROOM - (W.Skin.GameWindows() and GAME_LIFT or 0) + HeadGrown() end
 local function SizeFor(size)
 	local margin = Margin()
@@ -976,7 +976,7 @@ local function Build(self)
 	info.edit:SetFontObject(Skin.FontFor("ChatFontNormal"))
 	info.edit:SetTextInsets(8, 8, 8, 8)
 	info.edit:SetPoint("TOPLEFT", infoPage, "TOPLEFT", 0, 0)
-	info.edit:SetPoint("BOTTOMRIGHT", infoPage, "BOTTOMRIGHT", 0, 40)
+	info.edit:SetPoint("BOTTOMRIGHT", infoPage, "BOTTOMRIGHT", 0, Skin.BUTTON.main + 10)
 	local paper = info.edit:CreateTexture(nil, "BACKGROUND")
 	paper:SetAllPoints()
 	paper:SetColorTexture(0, 0, 0, 0.35)
@@ -1007,8 +1007,7 @@ local function Build(self)
 		info.edit:ClearFocus()
 		info.save:Hide()
 	end, "main")
-	info.save:SetHeight(26)
-	info.save:SetPoint("BOTTOMRIGHT", infoPage, "BOTTOMRIGHT", 0, 6)
+	info.save:SetPoint("BOTTOMRIGHT", infoPage, "BOTTOMRIGHT", 0, 4)
 	Skin.Tooltip(info.save, L.GUILD_SAVE_DESC)
 	-- The tab to buy (the guild master).
 	local buy = Page("buy")
@@ -1028,10 +1027,8 @@ local function Build(self)
 	Skin.Tooltip(card.button, L.GUILD_BUY_DESC)
 	-- A word when nothing is open to you.
 	local message = Page("message")
-	window.message = Skin.Text(message, "GameTooltipText", "muted")
-	window.message:SetPoint("TOPLEFT", message, "TOPLEFT", 4, -8)
-	window.message:SetPoint("RIGHT", message, "RIGHT", -4, 0)
-	window.message:SetJustifyH("LEFT")
+	window.message = Skin.Empty(message)
+	window.message:Show() -- (its page is shown only when it has something to say)
 	-- The foot.
 	local footRule = Skin.Rule(window, false, 0.14)
 	footRule:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + FOOT - 6)
@@ -1039,11 +1036,11 @@ local function Build(self)
 	window.withdraw = Skin.SmallButton(window, L.GUILD_WITHDRAW, function() ns.GuildWithdraw() end, function(button)
 		return button.allowed and L.GUILD_WITHDRAW_DESC or L.GUILD_WITHDRAW_NO
 	end, 22)
-	window.withdraw:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin - 2)
+	window.withdraw:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin)
 	window.deposit = Skin.SmallButton(window, L.GUILD_DEPOSIT, function() ns.GuildDeposit() end, L.GUILD_DEPOSIT_DESC, 22)
 	window.deposit:SetPoint("RIGHT", window.withdraw, "LEFT", -8, 0)
 	window.money = Skin.Text(window, "GameTooltipText", "text")
-	window.money:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + 2)
+	window.money:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + 4)
 	window.mayTake = Skin.Text(window, "GameTooltipTextSmall", "muted")
 	window.mayTake:SetPoint("LEFT", window.money, "RIGHT", 16, 0)
 	window.mayTake:SetPoint("RIGHT", window.deposit, "LEFT", -12, 0)
@@ -1052,9 +1049,9 @@ local function Build(self)
 	-- How much to deposit or withdraw (in the foot's place while it is asked).
 	local gold = CreateFrame("Frame", nil, window)
 	window.gold = gold
-	gold:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin - 2)
-	gold:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin - 2)
-	gold:SetHeight(24)
+	gold:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
+	gold:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin)
+	gold:SetHeight(Skin.BUTTON.small)
 	gold:Hide()
 	gold.label = Skin.Text(gold, "GameTooltipText", "text")
 	gold.label:SetPoint("LEFT", gold, "LEFT", 0, 0)
@@ -1080,7 +1077,7 @@ local function Create()
 	local width, height = HomeSize(size)
 	local bounds = Bounds()
 	-- (no sound of its own: it opens and closes with the vault, whose own window, kept open aside, plays the game's)
-	window = Skin.Window({ name = "WandererBagsGuildBank", title = L.GUILD_BANK, kicker = L.GUILD_BANK, titleFont = "GameFontNormalLarge", margin = 10,
+	window = Skin.Window({ name = "WandererBagsGuildBank", title = L.GUILD_BANK, kicker = L.GUILD_BANK, titleFont = "GameFontNormalLarge",
 		settings = "ext:bags", help = L.GUILD_HELP, helpPad = L.GUILD_HELP_PAD, point = { "TOPLEFT", UIParent, "TOPLEFT", 40, -120 },
 		save = "WandererBagsGuildBankPos", sounds = false, key = "guildBank", width = width, height = height,
 		minWidth = bounds[1], minHeight = bounds[2], maxWidth = bounds[3], maxHeight = bounds[4],

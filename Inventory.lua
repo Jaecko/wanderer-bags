@@ -32,7 +32,7 @@ local function TopRoom()
 	return TOP_ROOM + math.ceil(20 * (math.max(1, W.Skin.TextScale()) - 1))
 end
 local GAME_ROW = 28 -- (the game look: the buttons' line)
-local BOTTOM_ROOM = 28 -- the footer strip: sorting, arrangement, free slots, gold
+local BOTTOM_ROOM = 30 -- the footer strip: sorting, arrangement, free slots, gold
 local MIN_COLUMNS, MAX_COLUMNS = 6, 16 -- (as the option's slider)
 -- (a title's "..." at its right end, the kit's room kept for it: asked when drawn, never as an older Wanderer loads)
 local function MoreRoom() return W.Skin.ROW_MORE + 4 end
@@ -168,11 +168,9 @@ function ns.Group(kind, id, inBank, done)
 	return group
 end
 
--- Wanderer Auction, loaded and switched on: its table, else nil (an older one without IsOn: on).
+-- Wanderer Auction, loaded and switched on: its table, else nil.
 function ns.Auction()
-	local api = type(WandererAuction) == "table" and WandererAuction or nil
-	if api and api.IsOn and not api.IsOn() then return nil end
-	return api
+	return U.Sister("WandererAuction")
 end
 
 local function LiveInfo(bag, slot) return Safe(C_Container.GetContainerItemInfo, bag, slot) end
@@ -1792,7 +1790,7 @@ function ns.NewInventory(spec)
 			self.ResetPlaces()
 			spec.sort()
 		end, spec.sortTip or L.SORT_DESC, 22)
-		sortButton:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin - 2)
+		sortButton:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
 		layoutPair = W.Skin.Choices(window, { { "categories", L.MODE_CATEGORIES }, { "bags", L.MODE_BAGS } }, function(key)
 			-- (in every profile of this character, as the options page does)
 			local settings = ns.Settings()
@@ -1803,9 +1801,9 @@ function ns.NewInventory(spec)
 		for _, choice in ipairs(layoutPair.buttons) do
 			W.Skin.Tooltip(choice, choice.key == "bags" and L.MODE_BAGS_DESC or L.MODE_CATEGORIES_DESC, "ANCHOR_TOP")
 		end
-		layoutPair:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin - 2)
+		layoutPair:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
 		moneyText = W.Skin.Text(window, "GameTooltipText", "text")
-		moneyText:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin + 2)
+		moneyText:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -margin, margin + 4)
 		-- Your own money: a click takes some in hand, as on the game's bags (for a trade or a letter).
 		if not spec.money then
 			local purse = CreateFrame("Button", nil, window)
@@ -1866,7 +1864,7 @@ function ns.NewInventory(spec)
 			end
 			table.insert(pieces, 1, layoutPair)
 		end
-		local lift = margin - 5
+		local lift = margin - 3
 		for _, piece in ipairs(pieces) do
 			piece:ClearAllPoints()
 			if onEdge and piece == layoutPair and not previous then
@@ -1876,7 +1874,7 @@ function ns.NewInventory(spec)
 			elseif previous then
 				piece:SetPoint("LEFT", previous, "RIGHT", 8, 0)
 			else
-				piece:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin - 2)
+				piece:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin)
 			end
 			previous = piece
 		end
@@ -1885,7 +1883,7 @@ function ns.NewInventory(spec)
 			-- (level with the money, not with the tabs set lower on the edge)
 			freeText:SetPoint("LEFT", previous, "RIGHT", 12, (onEdge and previous == layoutPair) and lift or 0)
 		else
-			freeText:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + 2)
+			freeText:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", margin, margin + 4)
 		end
 		freeText:SetPoint("RIGHT", moneyText, "LEFT", -12, 0)
 	end

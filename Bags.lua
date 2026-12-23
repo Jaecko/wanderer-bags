@@ -237,7 +237,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- An older Wanderer: said once, nothing taken.
-	if (W.API or 1) < 43 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
+	if (W.API or 1) < 44 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
 	-- (a weight, what you play, your talents changed: the green arrows judged again at once)
 	W.OnComparisonChanged(function() ns.RefreshAll() end)
 	W.RegisterExtension({

@@ -149,13 +149,6 @@ local function SavedInfo(bag, slot)
 	return tab and tab.items[slot]
 end
 
--- An older bank's counts, kept by earlier versions (before it had its window): read until it is seen again.
-local function OldBank()
-	local db = WandererBagsDB
-	local saved = db and type(db.oldBank) == "table" and db.oldBank[W.CharacterKey()]
-	return type(saved) == "table" and type(saved.counts) == "table" and saved.counts or nil
-end
-
 -- This character's own bank as last seen, counted by item (for what your characters carry, an outfit's pieces):
 -- counted once, again when the bank is kept anew. Read only.
 function ns.SavedBankCounts()
@@ -164,12 +157,7 @@ function ns.SavedBankCounts()
 	local counts = {}
 	ns.countsCache = { db = WandererBagsDB, counts = counts }
 	local store = Shelf(CharacterKind())
-	-- (never seen since: the older bank's counts, when read)
-	if not (store and store.tabs and store.tabs[1]) then
-		for id, count in pairs(OldBank() or {}) do counts[id] = count end
-		return counts
-	end
-	for _, tab in ipairs(store.tabs) do
+	for _, tab in ipairs(store and store.tabs or {}) do
 		for _, item in pairs(type(tab.items) == "table" and tab.items or {}) do
 			local id = tonumber(item.itemID)
 			if id then counts[id] = (counts[id] or 0) + (tonumber(item.stackCount) or 1) end
