@@ -638,6 +638,12 @@ function ns.NewInventory(spec)
 			button = ok and made or CreateFrame("Button", nil, BagFrame(bag))
 			button:HookScript("OnMouseUp", function(square, mouse)
 				if AltMenu(square, mouse) then return end
+				-- (the account's bank shown: a right click is ours, see ns.OurRightClick)
+				if square.wandererOurs and mouse == "RightButton" then
+					if not square:IsMouseOver() then return end
+					if IsModifiedClick and IsModifiedClick() and square.OnModifiedClick then return Safe(square.OnModifiedClick, square, mouse) end
+					return ns.RightClick(square.wandererItem, spec.bank)
+				end
 				-- (a modified click on a guarded item still links it, splits it, tries it on: only a plain one sells)
 				if square.wandererGuarded and IsModifiedClick and IsModifiedClick() then
 					GuardedModifiedClick(square, mouse)
@@ -683,8 +689,12 @@ function ns.NewInventory(spec)
 		-- (a controller: its left button opens the item's choices, as Alt + click)
 		button.padAlt = function(square) if square.wandererItem then ns.ItemMenu(square, square.wandererItem) end end
 		-- (a kept item at a merchant takes no click: the press opens its choices instead, never a sale)
-		button.padOwnsPress = function(square) return square.wandererGuarded and true or false end
-		button.padClick = function(square)
+		button.padOwnsPress = function(square) return (square.wandererGuarded or square.wandererOurs) and true or false end
+		button.padClick = function(square, mouse)
+			if square.wandererOurs and mouse == "RightButton" then
+				ns.RightClick(square.wandererItem, spec.bank)
+				return true
+			end
 			if not square.wandererGuarded then return false end
 			if square.wandererItem then ns.ItemMenu(square, square.wandererItem) end
 			return true
@@ -803,18 +813,20 @@ function ns.NewInventory(spec)
 		-- first, a modified click still links it, splits it, tries it on (see GuardedModifiedClick: the game's own click
 		-- left untouched, nothing protected set). At the auction house, only what you keep and an outfit's pieces (a
 		-- section of yours is yours to post there).
-		if spec.canSell and buttons == pools.live then
-			local guarded = item and ((W.IsMerchantOpen() and ns.NeverSold(item.id))
+		-- The account's bank shown: the right click is ours, the rest stays the game's (ns.OurRightClick).
+		if (spec.canSell or spec.bank) and buttons == pools.live then
+			local guarded = spec.canSell and item and ((W.IsMerchantOpen() and ns.NeverSold(item.id))
 				or (ns.Guarding() and ns.AuctionGuarded(item.id))) or false
-			if guarded ~= (button.wandererGuarded or false) then
-				button.wandererGuarded = guarded
+			local ours = not guarded and ns.OurRightClick()
+			if guarded ~= (button.wandererGuarded or false) or ours ~= (button.wandererOurs or false) then
+				button.wandererGuarded, button.wandererOurs = guarded, ours
 				if guarded then
 					button:RegisterForClicks()
 					button:RegisterForDrag()
 					-- (a controller still reaches it, to read it and open its choices: no click is given)
 					button.padTip = true
 				else
-					button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+					if ours then button:RegisterForClicks("LeftButtonUp") else button:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
 					button:RegisterForDrag("LeftButton")
 					button.padTip = nil
 				end

@@ -38,7 +38,7 @@ local bags = ns.NewInventory({
 	markHint = true,
 	help = L.HELP_TIP,
 	helpPad = L.HELP_TIP_PAD,
-	settings = "ext:bags",
+	settings = { "ext:bags", "BAGS_NEWINPLACE", "TOOLTIPS_VERDICT", "TOOLTIPS_FRESH", "WORLD_BAGSFULL", "WORLD_ITEMGUARD" },
 	-- The footer's Sort: the game's own sorting.
 	sort = function() Safe(C_Container.SortBags) end,
 	canSort = function() return C_Container ~= nil and C_Container.SortBags ~= nil end,
@@ -130,24 +130,33 @@ local function GameFrames()
 	return frames
 end
 
--- The game says one of your bags is open (all together, or one of them).
-local function GameOpen()
-	local combined = _G.ContainerFrameCombinedBags
-	if combined and combined:IsShown() then return true end
-	for _, bag in ipairs(Bags()) do
-		if IsBagOpen and IsBagOpen(bag) then return true end
+local GameOpen = U and U.GameBagsOpen
+
+-- The game's bags closed with the window. Never by CloseAllBags nor OpenAllBags: called by an addon, the game writes
+-- under its name what it reads again as the banker opens (FRAME_THAT_OPENED_BAGS), and the kind of bank it notes then
+-- blocks every item used afterwards. A frame kept under the shelf is hidden alone: none of the game's code runs.
+local function CloseGame()
+	for _, frame in pairs(GameFrames()) do
+		if U.IsOffScreen(frame) and frame:IsShown() then
+			if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then
+				return U.AfterFight("bags closed", function() if not bags.IsShown() then CloseGame() end end)
+			end
+			pcall(frame.Hide, frame)
+		end
 	end
-	return false
 end
 
--- The window follows the game's bags; the game's follow the window (while one moves the other, nothing
+-- The window follows the game's bags; the game's close with the window (while one moves the other, nothing
 -- answers back).
 local following = false
+-- The window opened by itself (a command, a link) with the game's bags closed: a merchant who opens then closes the
+-- game's bags leaves it open.
+local alone = false
 local function FollowGame()
 	if following or not On() then return end
 	following = true
 	if not GameOpen() then
-		bags.Close()
+		if not alone then bags.Close() end
 	elseif not bags.IsShown() then
 		bags.Open()
 	else
@@ -159,15 +168,11 @@ end
 ns.GameBagsOpen = GameOpen
 
 function ns.GameBagsFollow(shown)
-	-- (never with a controller: the game's bags opened or closed by an addon block the game's own actions)
-	if U.UsingPad() then return end
-	if following or not On() or GameOpen() == shown then return end
+	alone = shown and not GameOpen()
+	-- (never with a controller: its own key closes the game's bags, padClose)
+	if shown or following or U.UsingPad() or not On() then return end
 	following = true
-	if shown then
-		if OpenAllBags then OpenAllBags() end
-	elseif CloseAllBags then
-		CloseAllBags()
-	end
+	CloseGame()
 	following = false
 end
 
@@ -193,12 +198,9 @@ local function Toggled(id)
 	local was = Before()
 	if following or not On() then return end
 	if was then
-		-- (never with a controller: the game's bags opened or closed by an addon block the game's own actions)
-		if not U.UsingPad() and CloseAllBags then
-			following = true
-			CloseAllBags()
-			following = false
-		end
+		-- (the game's first: it may have opened them all again with the window already closed. Never with a controller:
+		-- its own key closes them)
+		if not U.UsingPad() then CloseGame() end
 		bags.Close()
 	elseif not bags.IsShown() and not (ContainerFrame_AllowedToOpenBags and not ContainerFrame_AllowedToOpenBags()) then
 		bags.Open()
@@ -214,7 +216,14 @@ local function FollowBags()
 	for _, name in ipairs({ "ToggleAllBags", "ToggleBackpack", "ToggleBag" }) do
 		if type(_G[name]) == "function" then hooksecurefunc(name, Toggled) end
 	end
-	for _, name in ipairs({ "OpenAllBags", "CloseAllBags", "OpenBackpack", "CloseBackpack", "OpenBag", "CloseBag" }) do
+	-- (closed for no window in particular: the one opened by itself closes too)
+	if type(_G.CloseAllBags) == "function" then
+		hooksecurefunc("CloseAllBags", function(owner)
+			if not owner then alone = false end
+			Moved()
+		end)
+	end
+	for _, name in ipairs({ "OpenAllBags", "OpenBackpack", "CloseBackpack", "OpenBag", "CloseBag" }) do
 		if type(_G[name]) == "function" then hooksecurefunc(name, Moved) end
 	end
 	for _, frame in pairs(GameFrames()) do
@@ -237,7 +246,7 @@ end
 function ns.Init()
 	if not (W and W.RegisterExtension) then return end
 	-- An older Wanderer: said once, nothing taken.
-	if (W.API or 1) < 44 then return W.Print(L.NEEDS_WANDERER) end -- (43: the shared words, durations, letters)
+	if (W.API or 1) < 45 then return W.Print(L.NEEDS_WANDERER) end -- (45: the windows' own settings from their cog)
 	-- (a weight, what you play, your talents changed: the green arrows judged again at once)
 	W.OnComparisonChanged(function() ns.RefreshAll() end)
 	W.RegisterExtension({
@@ -271,7 +280,7 @@ function ns.Init()
 			end
 			Sub(o.Button(L.OPEN_LABEL, L.OPEN, nil, function()
 				o.CloseSettings()
-				if OpenAllBags and not U.UsingPad() then OpenAllBags() else bags.Open() end
+				bags.Open()
 			end))
 			local bank = Check("bank", L.BANK, L.BANK_DESC)
 			if type(bank) == "table" then bank.descPad = L.BANK_DESC_PAD end

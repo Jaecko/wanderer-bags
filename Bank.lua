@@ -182,6 +182,49 @@ end
 function ns.ShowGameBank()
 	gameShown = true
 	HideGameBank()
+	-- (a right click goes where the game's window says again)
+	ns.Bags.Soon()
+end
+
+-- The game's click on an item reads the kind of bank its panel shows (BankFrame:GetActiveBankType), away from the
+-- banker too: that field written under an addon's name, every item used afterwards is blocked until the next clean
+-- opening. So the game's own tab is never changed from here: the account's bank shown, a right click is ours.
+function ns.OurRightClick() return atBank and not gameShown and bankType ~= nil and bankType == Types().Account end
+
+-- Into the account's bank (what could still be refunded asks first, as in the game), or out of it.
+function ns.RightClick(item, inBank)
+	if not (item and ns.OurRightClick()) then return end
+	if inBank then return Safe(C_Container.UseContainerItem, item.bag, item.slot) end
+	local kind = bankType
+	local function Deposit()
+		local info = Safe(C_Container.GetContainerItemInfo, item.bag, item.slot)
+		if not (ns.OurRightClick() and type(info) == "table" and Clean(info.itemID) == item.id) then return end
+		Safe(C_Container.UseContainerItem, item.bag, item.slot, nil, kind)
+	end
+	local place = ItemLocation and Safe(ItemLocation.CreateFromBagAndSlot, ItemLocation, item.bag, item.slot)
+	if place and C_Item and Clean(Safe(C_Item.CanBeRefunded, place)) and _G.END_REFUND then return W.Skin.Ask(_G.END_REFUND, Deposit) end
+	Deposit()
+end
+
+-- The visit over: that field, written under an addon's name all the same (Wanderer's merchant opens the game's bags,
+-- another addon), is taken out of the game's table; the game writes it again at the next opening. An emptied field
+-- keeps its mark until Lua packs the table: keys without a value make it do so. The last one found is kept
+-- (WandererBagsDB.bankTaint: whose name, how many times, whether it went away).
+local function CleanKind()
+	local panel = BankFrame and BankFrame.BankPanel
+	if type(panel) ~= "table" or not issecurevariable or BankFrame:IsShown() then return end
+	local secure, who = issecurevariable(panel, "bankType")
+	if secure then return end
+	panel.bankType = nil
+	local key = 0
+	while key < 4096 and not issecurevariable(panel, "bankType") do
+		key = key + 1
+		local probe = "wandererProbe" .. key
+		panel[probe] = nil
+	end
+	local seen = type(WandererBagsDB.bankTaint) == "table" and WandererBagsDB.bankTaint.count or 0
+	WandererBagsDB.bankTaint = { who = tostring(who), time = time(), count = seen + 1,
+		clean = issecurevariable(panel, "bankType") and true or false }
 end
 
 -- The bank shown (the character's or the account's).
@@ -566,10 +609,9 @@ bank = ns.NewInventory({
 			local kind = key == "account" and AccountKind() or CharacterKind()
 			if kind == bankType then return end
 			bankType = kind
-			if atBank and BankFrame and BankFrame.SetTab and BankFrame.GetTabIDForBankType then
-				pcall(BankFrame.SetTab, BankFrame, BankFrame:GetTabIDForBankType(bankType))
-			end
 			bank.Refresh()
+			-- (the bags' right click goes into the bank shown)
+			ns.Bags.Refresh()
 		end, 22)
 		add(window.switch)
 	end,
@@ -695,6 +737,7 @@ local function Opened()
 	HideGameBank()
 	bank.Open()
 	ns.Bags.Open()
+	if ns.OurRightClick() then ns.Bags.Refresh() end
 	-- Nothing to show a moment later, nor to buy, nor any reason told: the game's window says what to do.
 	C_Timer.After(EMPTY_CHECK, function()
 		if atBank and (lastTotal or 0) == 0 and not gameShown and not ns.BankOffer(bankType) and not ns.BankLocked(bankType) then ns.ShowGameBank() end
@@ -745,6 +788,8 @@ function ns.InitBank()
 		elseif event == "BANKFRAME_CLOSED" then
 			bankerOpen = false
 			Closed()
+			-- (once the game's window is hidden)
+			C_Timer.After(0, CleanKind)
 		else
 			-- (the older bank's own container, and its bag slots, tell their changes apart)
 			bank.Soon()
