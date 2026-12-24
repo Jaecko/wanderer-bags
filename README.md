@@ -1,7 +1,7 @@
 # Wanderer Bags
 
 Your bags and your bank in one quiet window, made for World of Warcraft Forever.
-An extension of [Wanderer](https://github.com/Jaecko/wanderer): it needs Wanderer 1.4.253 or later.
+A module of [Wanderer](https://github.com/Jaecko/wanderer): it comes with it, in the same download and with the same version.
 
 - All your bags in one Wanderer window (key B, or /wbags), sorted by kind or bag by bag; items keep their place while the window is open.
 - Quivers, ammo pouches, soul bags and profession bags each with their own free square.
@@ -14,4 +14,4 @@ An extension of [Wanderer](https://github.com/Jaecko/wanderer): it needs Wandere
 - The bank's bag slots seen and bought there, and the guild bank in the same window.
 - Over an item, what your other characters carry; while you search, what they have of it.
 
-Download: [CurseForge](https://www.curseforge.com/wow/addons/wanderer-bags). Pairs with [Wanderer Auction](https://github.com/Jaecko/wanderer-auction). More on [wanderer-addon.com](https://wanderer-addon.com).
+Comes with [Wanderer](https://www.curseforge.com/wow/addons/wanderer), in the same download. Pairs with [Wanderer Auction](https://github.com/Jaecko/wanderer-auction). More on [wanderer-addon.com](https://wanderer-addon.com).
